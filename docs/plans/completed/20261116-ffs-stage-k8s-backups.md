@@ -229,6 +229,26 @@ source probes, timers or unchanged Android build were used. External GitLab lint
 full review/MR/CI and all actual runtime/manual/night/weekly proofs remain pending
 as described below; code-ready does not mean runtime-ready.
 
+## Post-review CI correction — job 8828
+
+Full pi-codex review02 completed4/4/degraded[]/major0; its only documentation
+minor was corrected in215ea715. CI1340 then passed lint/shell/test/validatebackup
+but govulncheck1.9.0 ./... was killed137. DevOps kernel proves CONSTRAINT_MEMCG
+at01:42:53UTC in the exact8828 build cgroup, usage=limit1400MiB, govulncheck
+PID231449; this was not a VM-wide OOM. Read-only evidence is outside Git at
+/home/sasha/backups/ci/T0060-job8828; removed-container peak/events unavailable.
+
+Addressed locally by job-scoped GOMEMLIMIT900MiB/GOGC50/GOMAXPROCS2, preserving
+full symbol analysis ./..., scanner1.9.0, failure semantics and all other jobs.
+No runner/VM/cgroup resources change. Exact CI Go1.27.4 image digest local
+1400MiB disposable-container experiment with those settings: exit0, 0reachable/
+imported vulnerabilities, 1unused-module advisory. Peak1468014592 vs max1468006400,
+eventsmax695/oom0/oomkill0: NO HEADROOM established. Log outside Git at
+/tmp/t0059-ffs-vuln-memory-experiment.log. This experiment is not green CI.
+Targeted fresh read-only reviewer ffs_ci_memory_review: NO ISSUES; existing CI
+contract tests9/9 exit0 and external CI lint validtrue/errors[]/warnings[]. These
+checks precede newSHA/push/newpipeline. No retry of old8828 YAML; actual fullgreenCI still required.
+
 ## Post-Completion (external, no implementation checkboxes)
 - GitLab CI lint metadata API после кода (внешняя проверка без tag/deploy); затем
   Fresh reviewer plan → one ralphex → gates → fullpi-codex4/4 → address findings →

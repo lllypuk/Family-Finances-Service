@@ -112,6 +112,12 @@ test:
 
 vulncheck:
   stage: test
+  # Job 8828 hit the 1400 MiB build cgroup. Bound Go's heap target and analysis
+  # parallelism; keep the complete pinned govulncheck scan and its failure gate.
+  variables:
+    GOMEMLIMIT: 900MiB
+    GOGC: "50"
+    GOMAXPROCS: "2"
   script:
     - |
       GV=$CI_TOOLS/govulncheck-$GOVULNCHECK_VERSION
