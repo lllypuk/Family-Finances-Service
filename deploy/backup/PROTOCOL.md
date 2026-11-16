@@ -1,8 +1,37 @@
 # SQLite generation protocol
 
 These helpers prepare the k3s backup contract; they do not install a timer, access
-mini, deploy a workload or change existing backup/API retention. The image,
-Kubernetes wiring and migration runbook are subsequent plan tasks.
+mini, deploy a workload or change existing backup/API retention. Kubernetes
+wiring and the migration runbook are subsequent plan tasks.
+
+## Tooling image and offline smoke
+
+Build the app with `docker/Dockerfile`, passing `SOURCE_SHA` (accepted full commit)
+and `VERSION`. Both OCI labels and `/app/build-info` record that identity. Build
+`deploy/backup/Dockerfile.k8s` with the same arguments and `APP_IMAGE` set to the
+accepted app's immutable `@sha256:` ref. The build rejects mismatching source or
+version and mutable parent refs. It inherits the exact app binary and migrations,
+adds the SQLite/Python/shell/lock/rsync/SSH tools and runs as `1000:1000`.
+GNU timeout is installed explicitly for the wrapper's deadline options.
+
+For an unpublished local smoke only, build the app as `ffs-local-app:NAME` and
+pass that tag plus `LOCAL_SMOKE=1` to the backup build. This narrowly named tag
+exception is not permitted by the default release build. Run
+`bash deploy/backup/k8s-image-smoke.sh APP_IMAGE BACKUP_IMAGE` after both builds.
+The smoke compares their labels, binary and migrations, then uses disposable
+Docker volumes; it never binds host data/config or publishes a port. Docker's
+local image config IDs appear under explicitly synthetic registry names in the
+fixture manifest, not as claimed release manifest digests.
+
+The smoke runs native setup with a generated password on stdin, known committed
+WAL-only rows, two nightly generations, weekly restores, manifest/row/hash equality,
+missing/corrupt negatives and a separate restored app with `setup_complete: true`.
+Row equality is checked independently of health. It repeats as UID 1000 and 23456,
+with prepared permissions, root-owned writable mount roots, private owned archives,
+read-only root filesystems, dropped capabilities and no network (the health reader
+shares the app's isolated network namespace). Only volume preparation uses root;
+the jobs never chmod the mount root. SSH is replaced by a local rsync bridge here;
+the transport's strict SSH/scoped-rrsync contract has separate unittest coverage.
 
 Run `k8s-backup.sh nightly` or `k8s-backup.sh restore-check`. Both use a nonblocking
 exclusive flock in `BACKUP_DIR/k3s-archive/.lock`, umask 077, a 900 CPU-second limit,

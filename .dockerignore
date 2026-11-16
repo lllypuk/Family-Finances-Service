@@ -43,6 +43,15 @@ coverage.out
 .env.local
 .env.development
 .env.production
+.env.*
+
+# Local databases, backup generations and agent/tool state never enter an image.
+data/
+backups/
+*.db
+*.db-*
+.ralphex/
+.tools/
 
 # Logs
 *.log

@@ -134,18 +134,18 @@ Fresh reviewer `/root/ffs_stage_plan_review` (без истории, тольк�
 - [x] Выполнить unittest и shellcheck для новых scripts, exit0.
 
 ### Task 3: Backup tooling image и реальный end-to-end smoke
-- [ ] Добавить `deploy/backup/Dockerfile.k8s` из app image ТОГО ЖЕ source с существующим
+- [x] Добавить `deploy/backup/Dockerfile.k8s` из app image ТОГО ЖЕ source с существующим
   бинарём/migrations, добавить только необходимые sqlite3/python3/bash/flock/rsync/ssh
   инструменты. App+backup OCI labels revision/version, UID1000 без root capabilities.
   Base refs в release immutable; локальный MR smoke допускает только свой local app tag.
-- [ ] `deploy/backup/k8s-image-smoke.sh`: синтетический setup через stdin в новой DB,
+- [x] `deploy/backup/k8s-image-smoke.sh`: синтетический setup через stdin в новой DB,
   известные строки+активный WAL, штатный backup → inspect manifest → isolated restore
   → проверка равенства + запуск restored app/health setup_complete true на temp copies;
   не обещать /health200 доказательством сохранности строк. Negative corrupt/missing DB.
-- [ ] Проверить реальный запуск обеих scripts из образа, root-owned writable mount/
+- [x] Проверить реальный запуск обеих scripts из образа, root-owned writable mount/
   private owned archive, повторный запуск, другой UID с подготовленными правами;
   networknone для snapshot/restore (transport stage тестируется отдельно), readonly rootfs.
-- [ ] Собрать app+backup образы без push, выполнить actual smoke и related tests exit0.
+- [x] Собрать app+backup образы без push, выполнить actual smoke и related tests exit0.
 
 ### Task 4: k3s manifests, firstapply0, внешняя конфигурация и минимальный bootstrap
 - [ ] Добавить k8s/base+overlays/prod (namespace ffs), PVC data+backups local-path RWO,

@@ -1,0 +1,28 @@
+# Release builds require the accepted app digest. Only the local smoke may use
+# its own ffs-local-app tag; no registry publication is part of that exception.
+ARG APP_IMAGE
+FROM ${APP_IMAGE}
+
+USER root
+ARG APP_IMAGE
+ARG SOURCE_SHA
+ARG VERSION
+ARG LOCAL_SMOKE=0
+LABEL org.opencontainers.image.revision=$SOURCE_SHA \
+      org.opencontainers.image.version=$VERSION \
+      org.opencontainers.image.base.name=$APP_IMAGE
+
+RUN apk add --no-cache sqlite python3 bash util-linux-misc coreutils rsync openssh-client
+RUN APP_IMAGE="$APP_IMAGE" SOURCE_SHA="$SOURCE_SHA" VERSION="$VERSION" LOCAL_SMOKE="$LOCAL_SMOKE" \
+    python3 -c 'import os, pathlib, re; e=os.environ; \
+assert re.fullmatch("[0-9a-f]{40}", e["SOURCE_SHA"]), "accepted full SOURCE_SHA required"; \
+assert e["VERSION"] and pathlib.Path("/app/build-info").read_text().splitlines() == [e["SOURCE_SHA"], e["VERSION"]], "app source/version mismatch"; \
+assert re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9./:_-]*@sha256:[0-9a-f]{64}", e["APP_IMAGE"]) or \
+(e["LOCAL_SMOKE"] == "1" and re.fullmatch("ffs-local-app:[a-zA-Z0-9_.-]+", e["APP_IMAGE"])), "immutable app ref required"'
+
+COPY --chmod=0555 deploy/backup/k8s-backup.sh deploy/backup/k8s-backup.py \
+    deploy/backup/sqlite-check.py /app/backup/
+ENV PYTHONDONTWRITEBYTECODE=1
+USER 1000:1000
+HEALTHCHECK NONE
+ENTRYPOINT ["/app/backup/k8s-backup.sh"]
