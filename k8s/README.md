@@ -95,6 +95,9 @@ source layout не представим этим контрактом, снач�
 и обновить snapshot/receipt, не угадывать значения. `secret_revision` меняется
 при ротации вместе с raw snapshot. Nonsecret config hash меняет app rollout
 и CronJob templates; snapshot обязан соответствовать применённому config.
+Release ConfigMaps immutable с content-derived именами: ожидающие Jobs сохраняют
+свою конфигурацию/identity. Не применять prune и не удалять старые карты, пока
+существуют ссылающиеся на них Jobs/Pods.
 
 DevOps отдельно применяет `bootstrap/namespace-rbac.yaml`, готовит read-only
 registry pull credential и Secrets из `secret.example.yaml` (там нет значений).
@@ -103,6 +106,8 @@ registry pull credential и Secrets из `secret.example.yaml` (там нет з
 `ffs-registry/.dockerconfigjson`. Raw bytes/ключи хранятся только в защищённых
 внешних файлах и Secrets; не Git, render JSON, argv, CI artifacts или логи.
 Init делает owned regular copies 0700/0600 из projected Secret, сохраняя bytes.
+Каждая пара читается через одну pinned ревизию ..data; ротация во время копии
+даёт ошибку вместо смешивания config/secrets или key/known_hosts.
 Обычный CI не создаёт Secrets/RBAC/namespace, не делает exec/backup/restore.
 RBAC не является защитой от вредоносного release CI: pod templates ему доверены.
 

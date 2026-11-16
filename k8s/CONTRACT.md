@@ -42,7 +42,8 @@ reset-password не используются. Guard проверяет existing 
 пока DevOps не запустит отдельный restore consumer на том же node. Weekly
 монтирует только backups PVC: ни live data, ни runtime/snapshot Secrets, ни
 пользовательского токена. Обе jobs вызывают существующий k8s-backup.sh, который
-держит общий flock внутри owned 0700 /backups/k3s-archive; nightly вызывает
+держит общий flock внутри owned owner-only 0700 /backups/k3s-archive
+(унаследованный setgid допускается без расширения доступа); nightly вызывает
 штатный server backup в actual /backups с actual KEEP. Remote root и pruning
 ограничены /mnt/storage/backups/ffs/k3s; установка host helper отдельно у DevOps.
 
@@ -55,10 +56,14 @@ metrics публикуются только pod annotations, Service/Ingress в�
 TLS/Caddy/landing/APK остаются на mini; proxy/bodylimit и доступ к Traefik —
 отдельная согласованная runtime настройка, здесь TLS/NodePort не добавляются.
 
+Release ConfigMaps имеют content-derived имена и immutable:true; workload refs
+фиксируют свои версии, старые карты НЕ удалять/prune до завершения всех Jobs/Pods,
+которые на них ссылаются. Отложенная Job A не читает identity/config релиза B.
 ConfigMap refs + pod `ffs/config-sha256` меняются вместе с nonsecret JSON;
 config-only update запускает rollout и меняет CronJob pod template. При смене
 секретов DevOps обновляет `secret_revision` (не секретное значение, например
-resourceVersion/revision набора); init-копия фиксирует bytes на время job.
+resourceVersion/revision набора); init-копия фиксирует bytes на время job. Каждая пара Secret читается через
+один pinned ..data descriptor; смена ревизии между чтениями завершает init ошибкой.
 Snapshot Secret должен соответствовать принятой конфигурации, включая ротации.
 
 `bootstrap/namespace-rbac.yaml` применяет только DevOps. Он создаёт namespace,

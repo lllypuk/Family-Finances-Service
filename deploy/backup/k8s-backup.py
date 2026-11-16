@@ -103,7 +103,10 @@ def private_directory(path):
             pass
     with CHECK.directory_fd(path) as fd:
         info = os.fstat(fd)
-        require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700)
+        # fsGroup/setgid PVC roots propagate S_ISGID to child directories. It
+        # grants no access; require owner-only rwx and reject every other bit.
+        require(info.st_uid == os.geteuid()
+                and stat.S_IMODE(info.st_mode) & ~stat.S_ISGID == 0o700)
     return path
 
 

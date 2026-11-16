@@ -50,8 +50,8 @@ def main():
         assert shutil.which(name), "missing packaged tool: " + name
     assert "CapEff:\t0000000000000000" in Path("/proc/self/status").read_text()
     assert "NoNewPrivs:\t1" in Path("/proc/self/status").read_text()
-    for path in (ROOT, ROOT / "backups"):
-        assert path.stat().st_uid == 0 and stat.S_IMODE(path.stat().st_mode) == 0o777
+    for path, mode in ((ROOT, 0o777), (ROOT / "backups", 0o2777)):
+        assert path.stat().st_uid == 0 and stat.S_IMODE(path.stat().st_mode) == mode
     try:
         Path("/app/unexpected-write").touch()
     except OSError:
@@ -138,11 +138,11 @@ def main():
         remote_db.write_bytes(original)
         command([str(TOOLS / "k8s-backup.sh"), "restore-check"], weekly)
     assert not list(archive.glob(".work-*"))
-    assert archive.stat().st_uid == os.geteuid() and stat.S_IMODE(archive.stat().st_mode) == 0o700
-    for path in (ROOT, ROOT / "backups"):
-        assert path.stat().st_uid == 0 and stat.S_IMODE(path.stat().st_mode) == 0o777
+    assert archive.stat().st_uid == os.geteuid() and stat.S_IMODE(archive.stat().st_mode) == 0o2700
+    for path, mode in ((ROOT, 0o777), (ROOT / "backups", 0o2777)):
+        assert path.stat().st_uid == 0 and stat.S_IMODE(path.stat().st_mode) == mode
     for path in archive.rglob("*"):
-        assert stat.S_IMODE(path.stat().st_mode) == (0o700 if path.is_dir() else 0o600)
+        assert stat.S_IMODE(path.stat().st_mode) == (0o2700 if path.is_dir() else 0o600)
 
 
 if __name__ == "__main__":

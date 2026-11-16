@@ -34,7 +34,10 @@ known_hosts; BatchMode, IdentitiesOnly, StrictHostKeyChecking are mandatory.
 No arbitrary shell or delete transport. Paths are absolute and reject traversal,
 symlinks and control characters. Secret key files must be private regular files.
 Kubernetes init materializes projected Secret bytes into an owned private child;
-never chmod a Secret/mount root to bypass these checks.
+never chmod a Secret/mount root to bypass these checks. A pair of projected Secret
+files is pinned to one ..data revision; rotation during preparation fails closed.
+An inherited setgid bit is allowed on owned owner-only archive directories;
+root PVC permissions remain unchanged.
 
 Nightly additionally needs existing DATABASE_PATH, immutable APP_IMAGE/BACKUP_IMAGE,
 full SOURCE_SHA and CONFIG_SNAPSHOT_PATH. The snapshot has flat `config.env` and

@@ -167,6 +167,22 @@ class K8sBackupTests(unittest.TestCase):
         self.assertEqual(self.latest(), second)
         self.assertEqual(json.loads((self.archive / "STATUS.json").read_text())["status"], "verified")
 
+    def test_setgid_pvc_supports_repeated_nightly_and_weekly_without_root_chmod(self):
+        self.backups.chmod(0o2770)
+        self.job()
+        self.assertEqual(self.archive.stat().st_mode & 0o7777, 0o2700)
+        self.job()
+        self.job("restore-check")
+        self.assertEqual(self.backups.stat().st_mode & 0o7777, 0o2770)
+        self.assertEqual(self.latest(), self.latest(remote=True))
+        # Only inherited setgid is harmless; owner-only access is mandatory.
+        for mode in (0o2750, 0o4700, 0o1700):
+            with self.subTest(mode=oct(mode)):
+                self.archive.chmod(mode)
+                self.job(ok=False)
+        self.archive.chmod(0o2700)
+        self.job("restore-check")
+
     def test_retention_same_actual_keep_preserves_latest_legacy_and_incomplete(self):
         legacy = self.backups / "old-archive"
         legacy.mkdir()

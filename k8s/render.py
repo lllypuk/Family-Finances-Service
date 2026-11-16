@@ -156,6 +156,35 @@ def dump(path, value):
     path.write_text(yaml.safe_dump(value, sort_keys=False))
 
 
+def release_maps(config):
+    """Content-addressed immutable maps keep queued Jobs on their own release."""
+    env = config["env"]
+    backup_env = {key: env[key] for key in ("DATABASE_PATH", "BACKUP_DIR", "BACKUP_KEEP", "LOG_LEVEL", "LOG_FORMAT")}
+    backup_env.update({"SOURCE_SHA": config["source_sha"], "APP_IMAGE": config["app_image"],
+                       "BACKUP_IMAGE": config["backup_image"], "OFFSITE_HOST": config["offsite_host"],
+                       "CONFIG_SNAPSHOT_PATH": config["config_snapshot_path"],
+                       "SSH_KEY_PATH": "/private/ssh/key", "SSH_KNOWN_HOSTS_PATH": "/private/ssh/known_hosts",
+                       "JOB_TIMEOUT_SECONDS": "1800"})
+    weekly_env = {key: backup_env[key] for key in ("BACKUP_DIR", "BACKUP_KEEP", "OFFSITE_HOST", "SSH_KEY_PATH", "SSH_KNOWN_HOSTS_PATH", "JOB_TIMEOUT_SECONDS")}
+    result = {}
+    for name, values in (("ffs-config", env), ("ffs-backup-config", backup_env), ("ffs-weekly-config", weekly_env)):
+        digest = hashlib.sha256(json.dumps(values, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        result[name] = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": name + "-" + digest[:40]},
+                        "immutable": True, "data": values}
+    return result
+
+
+def pin_config_refs(container, configs):
+    for source in container.get("envFrom", []):
+        reference = source.get("configMapRef")
+        if reference and reference["name"] in configs:
+            reference["name"] = configs[reference["name"]]["metadata"]["name"]
+    for variable in container.get("env", []):
+        reference = variable.get("valueFrom", {}).get("configMapKeyRef")
+        if reference and reference["name"] in configs:
+            reference["name"] = configs[reference["name"]]["metadata"]["name"]
+
+
 def render(config, mode):
     validate(config, mode)
     digest = hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -164,16 +193,9 @@ def render(config, mode):
         shutil.copytree(ROOT / "base", stage / "base", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "overlays", stage / "overlays")
         base = stage / "base"
-        env = config["env"]
-        backup_env = {key: env[key] for key in ("DATABASE_PATH", "BACKUP_DIR", "BACKUP_KEEP", "LOG_LEVEL", "LOG_FORMAT")}
-        backup_env.update({"SOURCE_SHA": config["source_sha"], "APP_IMAGE": config["app_image"],
-                           "BACKUP_IMAGE": config["backup_image"], "OFFSITE_HOST": config["offsite_host"],
-                           "CONFIG_SNAPSHOT_PATH": config["config_snapshot_path"],
-                           "SSH_KEY_PATH": "/private/ssh/key", "SSH_KNOWN_HOSTS_PATH": "/private/ssh/known_hosts",
-                           "JOB_TIMEOUT_SECONDS": "1800"})
-        weekly_env = {key: backup_env[key] for key in ("BACKUP_DIR", "BACKUP_KEEP", "OFFSITE_HOST", "SSH_KEY_PATH", "SSH_KNOWN_HOSTS_PATH", "JOB_TIMEOUT_SECONDS")}
-        for name, values in (("ffs-config", env), ("ffs-backup-config", backup_env), ("ffs-weekly-config", weekly_env)):
-            dump(base / (name + ".yaml"), {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": name}, "data": values})
+        configs = release_maps(config)
+        for name, obj in configs.items():
+            dump(base / (name + ".yaml"), obj)
         kustomization = yaml.safe_load((base / "kustomization.yaml").read_text())
         kustomization["resources"] += [name + ".yaml" for name in ("ffs-config", "ffs-backup-config", "ffs-weekly-config")]
         dump(base / "kustomization.yaml", kustomization)
@@ -201,6 +223,8 @@ def render(config, mode):
                 container["resources"] = config["resources"][role]
             if filename == "weekly":
                 pod["containers"][0]["envFrom"] = [{"configMapRef": {"name": "ffs-weekly-config"}}]
+            for container in pod["containers"] + pod["initContainers"]:
+                pin_config_refs(container, configs)
             dump(path, obj)
         for name in ("data", "backups"):
             path = base / ("pvc-" + name + ".yaml")
@@ -228,7 +252,15 @@ def check(documents, config, mode):
             "unexpected runtime resource set")
     require(all(obj["metadata"]["namespace"] == "ffs" for obj in documents), "namespace must be ffs")
     require(len({(obj["kind"], obj["metadata"]["name"]) for obj in documents}) == len(documents))
-    maps = {obj["metadata"]["name"]: obj["data"] for obj in documents if obj["kind"] == "ConfigMap"}
+    configs = release_maps(config)
+    by_name = {obj["metadata"]["name"]: obj for obj in documents if obj["kind"] == "ConfigMap"}
+    maps = {}
+    for name, expected in configs.items():
+        require(expected["metadata"]["name"] in by_name, "release configuration map missing")
+        actual = by_name[expected["metadata"]["name"]]
+        require(actual.get("immutable") is True and actual["data"] == expected["data"],
+                "immutable release configuration mismatch")
+        maps[name] = actual["data"]
     require(maps["ffs-config"] == config["env"], "source config mismatch")
     nightly = maps["ffs-backup-config"]
     for key, value in {"SOURCE_SHA": config["source_sha"], "APP_IMAGE": config["app_image"],
@@ -298,6 +330,14 @@ def check(documents, config, mode):
                                                   "capabilities": {"drop": ["ALL"]}})
                 resource_role = "guard" if c["name"] == "sqlite-guard" else role
                 require(c["resources"] == config["resources"][resource_role])
+                if c["name"] in ("app", "backup"):
+                    map_role = "ffs-config" if role == "app" else "ffs-weekly-config" if role == "weekly" else "ffs-backup-config"
+                    require(c["envFrom"] == [{"configMapRef": {"name": configs[map_role]["metadata"]["name"]}}],
+                            "workload must pin its release configuration")
+                if c["name"] == "sqlite-guard":
+                    require(c["env"] == [{"name": "DATABASE_PATH", "valueFrom": {"configMapKeyRef": {
+                        "name": configs["ffs-config"]["metadata"]["name"], "key": "DATABASE_PATH"}}}],
+                            "guard must pin its release configuration")
                 for m in c["volumeMounts"]:
                     if not m.get("readOnly", False):
                         require("persistentVolumeClaim" in volumes[m["name"]] or "emptyDir" in volumes[m["name"]])
@@ -320,8 +360,7 @@ def check(documents, config, mode):
                     require(mounts["data"] == {"name": "data", "mountPath": "/data", "readOnly": False})
                 if role == "weekly":
                     require({v["secret"]["secretName"] for v in volumes.values() if "secret" in v} == {"ffs-offsite"})
-                    require(job["envFrom"] == [{"configMapRef": {"name": "ffs-weekly-config"}}]
-                            and set(maps["ffs-weekly-config"]) == {"BACKUP_DIR", "BACKUP_KEEP", "OFFSITE_HOST", "SSH_KEY_PATH", "SSH_KNOWN_HOSTS_PATH", "JOB_TIMEOUT_SECONDS"})
+                    require(set(maps["ffs-weekly-config"]) == {"BACKUP_DIR", "BACKUP_KEEP", "OFFSITE_HOST", "SSH_KEY_PATH", "SSH_KNOWN_HOSTS_PATH", "JOB_TIMEOUT_SECONDS"})
 
 
 def main():

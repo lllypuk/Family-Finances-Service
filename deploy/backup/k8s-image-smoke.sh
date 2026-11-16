@@ -49,7 +49,7 @@ for name in ("source", "backups", "input", "remote", "bin"):
     path = root / name
     path.mkdir(mode=0o700)
     if name == "backups":
-        path.chmod(0o777)
+        path.chmod(0o2777)
     else:
         os.chown(path, int(sys.argv[1]), int(sys.argv[1]))
 (root / "smoke.py").write_bytes(sys.stdin.buffer.read())

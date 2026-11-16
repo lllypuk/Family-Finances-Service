@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import yaml
 
@@ -38,6 +39,11 @@ def synthetic():
 
 def deployment(documents):
     return next(obj for obj in documents if obj["kind"] == "Deployment")
+
+
+def configmap(documents, name):
+    return next(obj for obj in documents if obj["kind"] == "ConfigMap"
+                and obj["metadata"]["name"].startswith(name + "-"))
 
 
 class RenderTests(unittest.TestCase):
@@ -132,6 +138,33 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(len(changed), 3)
             self.assertTrue(all(changed[name] != old for name, old in original.items()))
 
+    def test_queued_job_keeps_release_identity_after_new_release_is_applied(self):
+        first = self.documents()
+        config = synthetic()
+        config.update(source_sha="b" * 40, app_source_sha="b" * 40,
+                      backup_source_sha="b" * 40,
+                      app_image="example.invalid/ffs@sha256:" + "3" * 64,
+                      backup_image="example.invalid/backup@sha256:" + "4" * 64)
+        second = list(yaml.safe_load_all(RENDER.render(config, "restore")))
+        first_map = configmap(first, "ffs-backup-config")
+        second_map = configmap(second, "ffs-backup-config")
+        self.assertNotEqual(first_map["metadata"]["name"], second_map["metadata"]["name"])
+        # kubectl apply without prune retains the maps referenced by old Jobs.
+        applied = {obj["metadata"]["name"]: obj for obj in first + second if obj["kind"] == "ConfigMap"}
+        old_job = next(obj for obj in first if obj["kind"] == "CronJob" and obj["metadata"]["name"] == "ffs-nightly")
+        container = old_job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+        name = container["envFrom"][0]["configMapRef"]["name"]
+        self.assertEqual(applied[name]["data"]["SOURCE_SHA"], synthetic()["source_sha"])
+        self.assertEqual(applied[name]["data"]["BACKUP_IMAGE"], container["image"])
+        self.assertIs(applied[name]["immutable"], True)
+        container["envFrom"][0]["configMapRef"]["name"] = second_map["metadata"]["name"]
+        with self.assertRaises(ValueError):
+            RENDER.check(first, synthetic(), "restore")
+        first = self.documents()
+        configmap(first, "ffs-config")["immutable"] = False
+        with self.assertRaises(ValueError):
+            RENDER.check(first, synthetic(), "restore")
+
     def test_weekly_has_no_live_data_or_app_access_secrets(self):
         documents = self.documents()
         weekly = next(obj for obj in documents if obj["metadata"]["name"] == "ffs-weekly")
@@ -140,7 +173,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(claims, ["ffs-backups"])
         secrets = [v["secret"]["secretName"] for v in pod["volumes"] if "secret" in v]
         self.assertEqual(secrets, ["ffs-offsite"])
-        config = next(obj for obj in documents if obj["metadata"]["name"] == "ffs-weekly-config")["data"]
+        config = configmap(documents, "ffs-weekly-config")["data"]
         self.assertNotIn("DATABASE_PATH", config)
         self.assertNotIn("CONFIG_SNAPSHOT_PATH", config)
 
@@ -153,8 +186,8 @@ class RenderTests(unittest.TestCase):
             lambda docs: deployment(docs)["spec"]["template"]["spec"]["containers"][0]["securityContext"].update(allowPrivilegeEscalation=True),
             lambda docs: deployment(docs)["spec"]["template"]["spec"]["containers"].append(copy.deepcopy(deployment(docs)["spec"]["template"]["spec"]["containers"][0])),
             lambda docs: next(obj for obj in docs if obj["kind"] == "CronJob")["spec"].update(suspend=False),
-            lambda docs: next(obj for obj in docs if obj["metadata"]["name"] == "ffs-backup-config")["data"].update(SOURCE_SHA="b" * 40),
-            lambda docs: next(obj for obj in docs if obj["metadata"]["name"] == "ffs-backup-config")["data"].update(BACKUP_KEEP="30"),
+            lambda docs: configmap(docs, "ffs-backup-config")["data"].update(SOURCE_SHA="b" * 40),
+            lambda docs: configmap(docs, "ffs-backup-config")["data"].update(BACKUP_KEEP="30"),
         ]
         for mutation in mutations:
             documents = self.documents()
@@ -252,6 +285,47 @@ class StartupGuardTests(unittest.TestCase):
 
 
 class SecretPreparationTests(unittest.TestCase):
+    def test_secret_rotation_between_members_fails_without_publishing_mixed_pair(self):
+        for mode, folder, names in (("weekly", "ssh", ("key", "known_hosts")),
+                                    ("nightly", "config", ("config.env", "secrets.env"))):
+            with self.subTest(folder=folder), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source, target = root / "mounted", root / "private"
+                target.mkdir()
+                # Nightly prepares SSH first; it must still refuse mixed config.
+                ssh = source / "ssh"
+                ssh.mkdir(parents=True)
+                for name in ("key", "known_hosts"):
+                    (ssh / name).write_bytes(b"synthetic ssh")
+                projection = source / folder
+                projection.mkdir(exist_ok=True)
+                for version in ("v1", "v2"):
+                    revision = projection / version
+                    revision.mkdir()
+                    for name in names:
+                        (revision / name).write_text(version + "-" + name)
+                (projection / "..data").symlink_to("v1", target_is_directory=True)
+                for name in names:
+                    (projection / name).unlink(missing_ok=True)
+                    (projection / name).symlink_to("..data/" + name)
+                original = PREPARE.read_member
+                def rotate(descriptor, name):
+                    value = original(descriptor, name)
+                    if name == names[0]:
+                        (projection / "..next").symlink_to("v2", target_is_directory=True)
+                        os.replace(projection / "..next", projection / "..data")
+                    return value
+                with mock.patch.object(PREPARE, "read_member", side_effect=rotate):
+                    with self.assertRaises(ValueError):
+                        PREPARE.prepare(mode, source, target)
+                self.assertFalse((target / folder).exists())
+                # A new private target can consume the stable new revision.
+                fresh = root / "fresh"
+                fresh.mkdir()
+                PREPARE.prepare(mode, source, fresh)
+                for name in names:
+                    self.assertEqual((fresh / folder / name).read_text(), "v2-" + name)
+
     def test_projected_bytes_become_private_regular_files_and_weekly_only_copies_ssh(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
