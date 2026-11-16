@@ -107,31 +107,31 @@ Fresh reviewer `/root/ffs_stage_plan_review` (без истории, тольк�
 - [x] Выполнить новые unittest и существующие backup Go tests; все exit0.
 
 ### Task 2: Штатный backup → проверенная complete generation → scoped offsite
-- [ ] Добавить `deploy/backup/k8s-backup.sh` nightly/restore-check и необходимые малые
+- [x] Добавить `deploy/backup/k8s-backup.sh` nightly/restore-check и необходимые малые
   helpers/tests. Переиспользовать `/app/family-budget-service backup` с private
   BACKUP_DIR фактического /backups и actual BACKUP_KEEP; source DATABASE_PATH existing.
   Прежние API-list/metrics должны видеть nightly snapshot. Захватить stdout приватно,
   выбрать только anchored validated строку штатного CLI `backup <safe-filename> created`,
   скопировать regular non-symlink snapshot в private generation; при concurrent API/prune
   race failclosed/oldLATEST, без unsafe fallback. Не менять production backup_service/API.
-- [ ] Новый owned private archive под /backups (отдельный от старых backup_*.db),
+- [x] Новый owned private archive под /backups (отдельный от старых backup_*.db),
   общий flock обеих jobs, umask077, private temp/cleanup/status/timeouts. Snapshot
   → проверка и реальная копия в isolated target → immutable generation manifest
   (DB checksum/schema/count hashes, accepted image+sourceSHA, raw actual config/secret)
   → rsync offsite → readback verify → complete marker → atomic LATEST последним.
-- [ ] Конфиги копировать как bytes из mounted snapshot, не source .env, без секретов
+- [x] Конфиги копировать как bytes из mounted snapshot, не source .env, без секретов
   argv/logs. SSH key+known_hosts Secret, StrictHostKeyChecking, scoped rrsync root,
   rsync безопасные args/no-delete/no arbitrary remote shell. Failure не двигает LATEST.
-- [ ] Retention принимает actual BACKUP_KEEP (mandatory positive int), одинаковое число
+- [x] Retention принимает actual BACKUP_KEEP (mandatory positive int), одинаковое число
   COMPLETE generations local/offsite, LATEST сохраняется; original backups и неполные
   поколения не считать complete/не сносить старые каталоги. Если remote pruning требует
   отдельного host helper/unit, код ограничить только новой ffs/k3s root, ничего не ставить.
-- [ ] Weekly restore-check скачивает точное offsite LATEST+manifest+DB в изолированную
+- [x] Weekly restore-check скачивает точное offsite LATEST+manifest+DB в изолированную
   цель и реально восстанавливает/проверяет их, НЕ stage DB; общий lock, bounded resources.
   Тесты две генерации, broken transfer/readback/corrupt DB/lock/retention/LATEST/path attacks;
   для SSH transport — локальный deterministic fake, SQLite restore обязательно настоящий.
   Отдельно API-list/metrics freshness после nightly и concurrent API/prune failure.
-- [ ] Выполнить unittest и shellcheck для новых scripts, exit0.
+- [x] Выполнить unittest и shellcheck для новых scripts, exit0.
 
 ### Task 3: Backup tooling image и реальный end-to-end smoke
 - [ ] Добавить `deploy/backup/Dockerfile.k8s` из app image ТОГО ЖЕ source с существующим
