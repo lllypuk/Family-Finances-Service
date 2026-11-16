@@ -126,15 +126,36 @@ value the network is created with; in the proxied layout the overlay replaces it
 
 ## Deploy
 
-Every green pipeline on `main` deploys: CI builds `…/family-finances-service:main-<sha>`, copies this
-directory to the host and runs `release.sh`, which logs into the registry, snapshots the database,
-rewrites `FFS_IMAGE` in `.env`, pulls and restarts with `--wait`. A tag `vX.Y.Z` does the same with
-the tag as the image version. The pipeline fails if the service does not reach `healthy`, and the
-`smoke` job then checks `/health` over the public domain.
+GitLab now publishes an app/backup pair on `main` (`main-<sha>` and `main`) without
+runtime deployment. Both images carry the same full source SHA/version; the backup
+image inherits the published app digest. The `release-image` artifact `build/images.env`
+records immutable `APP_IMAGE`, `BACKUP_IMAGE`, their digests, `SOURCE_SHA`, both image
+source SHAs and `RELEASE_VERSION` only after the actual WAL/restore image smoke passes.
+MRs build and smoke both images without publishing them. Existing lint, coverage,
+vulnerability, compose/Caddy, Android signing/APK delivery and GitHub mirror remain.
 
-The snapshot is taken **before** the image is swapped, with the container that is still running: the
-new release migrates the database at startup, and a copy taken afterwards is not what a rollback
-needs.
+Ordinary FFS delivery is now k3s namespace `ffs`, only from a protected server tag
+`vX.Y.Z`, using the protected file variables `KUBECONFIG` (the scoped CI identity from
+`k8s/bootstrap/namespace-rbac.yaml`) and `FFS_STAGE_CONFIG` (actual nonsecret renderer
+JSON, never source `.env`). DevOps creates Secrets/bootstrap separately. CI replaces
+only the image identities in this JSON with this pipeline's publishing artifact,
+checks normal-mode fencing/restore attestations, applies the nonsecret set, waits for
+`deployment/ffs` rollout, and requires public `/health` to report `setup_complete: true`
+and the release version. Apply, rollout and health share resource group `ffs-stage`.
+
+Do not cut an early server tag. First restore uses immutable green-main image refs
+with app replicas 0 and both CronJobs suspended, as described in [the render
+contract](../k8s/CONTRACT.md). Owner merge or a green main is not permission to start
+a writer. Only after DevOps accepts the isolated rehearsal, final restore, source
+writer fencing and route change may the protected variable
+`FFS_STAGE_RESTORE_COMPLETE=true` enable ordinary tag delivery. Until then no CI
+server deploy job runs. Neither `main`, MRs nor `app-v*` deploy the FFS runtime.
+
+`release.sh` and compose/install files remain legacy reference tools; CI no longer
+copies or invokes them for FFS. The `.deploy-ssh` template still publishes Android
+APKs through the existing mini/Caddy path. The commands below describe legacy compose
+rollback only; k3s migration rollback requires the separate DevOps runbook and a
+consistent SQLite transfer after any new writes.
 
 Rollback is a previous image, no rebuild involved:
 

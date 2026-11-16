@@ -77,3 +77,22 @@ KUBECONFIG и read-only registry pull Secret выдаёт DevOps вне обыч
 `python3 k8s/render.py --config k8s/tests/synthetic.json --mode restore > /tmp/ffs-restore.yaml`.
 Проверки синтетические; deployment, capacity, реальная ночь и weekly evidence
 остаются будущей приёмкой DevOps.
+
+## Delivery после first restore
+
+Main только публикует app+backup из одного accepted full SHA; `build/images.env`
+из release-image содержит immutable refs/digests и версии. MR обязательно собирает
+backup image и выполняет реальный offline WAL/restore smoke без публикации.
+Обычный deploy разрешён только protected server `vX.Y.Z` push и только после
+`FFS_STAGE_RESTORE_COMPLETE=true` (protected variable, включает DevOps после приёмки).
+Ранний server tag запрещён: merge/main не разрешают first writer. First restore
+использует green-main refs и restore render с app0/jobs suspended отдельно от CI.
+
+Protected file variables: KUBECONFIG со scoped ffs-ci и FFS_STAGE_CONFIG с actual
+nonsecret JSON renderer. CI берёт identity текущей пары из dotenv, заменяет только
+source/image поля JSON, проверяет normal attestations и полный apply set. Затем
+apply namespace ffs, rollout deployment/ffs и public health setup_complete/version
+в одной resource_group ffs-stage. Никаких Secrets/RBAC/exec/SSH/live-DB операций;
+namespace/bootstrap/Secrets создаёт DevOps. Все старые compose/Android APK/mirror
+инструменты сохранены; FFS SSH deploy больше не вызывается. Полный runbook и
+runtime evidence остаются следующей задачей.

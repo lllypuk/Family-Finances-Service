@@ -171,17 +171,17 @@ Fresh reviewer `/root/ffs_stage_plan_review` (без истории, тольк�
   render same inputs stable, jobs correct mounts. Offline kubectl kustomize/check exit0.
 
 ### Task 5: CI delivery без раннего deploy и без потери Android/legacy контрактов
-- [ ] Сохранить pinned lint/shell/testcoverage/vuln/build/compose/Caddy/MRappsmoke и
+- [x] Сохранить pinned lint/shell/testcoverage/vuln/build/compose/Caddy/MRappsmoke и
   Android app-v*/APKsigning/publish+GitHubmirror. Добавить validate:k8s и mandatory
   backup image+actual smoke на MR, не публиковать MR runtime images.
-- [ ] Main/release publishing app+backup из ОДНОГО acceptedSHA/version, record immutable
+- [x] Main/release publishing app+backup из ОДНОГО acceptedSHA/version, record immutable
   refs/digests/SOURCE_SHA dotenv artifacts и OCIlabels. Main публикует main-<SHA> refs
   БЕЗ runtime deploy; first restore использует их после ownermerge/fullgreenmain.
-- [ ] Обычный stage deploy только protected server vX.Y.Z (не app-v/неMR/main),
+- [x] Обычный stage deploy только protected server vX.Y.Z (не app-v/неMR/main),
   namespace-scoped KUBECONFIG, resourcegroup/deps/app rollout check и внешний /health;
   запрет раннего tag явноrunbook. SSH deploy заменён для FFS, legacy script остаётся
   справкой; .deploy-ssh сохраняется для Android APK. Никаких реальных tag/deploy здесь.
-- [ ] Contract tests workflow/rules/order/SHA/pins/no main writer/Android preservation;
+- [x] Contract tests workflow/rules/order/SHA/pins/no main writer/Android preservation;
   локальная проверка CI rules/config и shellcheck exit0.
 
 ### Task 6: Runbook, полные гейты и статус кодового среза

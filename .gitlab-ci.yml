@@ -1,4 +1,4 @@
-# CI: проверки на каждый MR, на main — образ в реестр и выкат на mini-server.
+# CI: проверки MR; main публикует app+backup без выката; protected vX.Y.Z — k3s после restore.
 # Раннер один, docker executor, джобы без тегов.
 
 stages:
@@ -22,9 +22,6 @@ variables:
   CI_TOOLS: /ci-cache/tools
   GOLANGCI_LINT_VERSION: v2.15.0
   GOVULNCHECK_VERSION: v1.9.0
-  # Каталог развёртывания на целевом хосте. Рядом с ним лежит .env, который CI
-  # не знает и не переписывает целиком: release.sh правит в нём одну строку.
-  FFS_TARGET_PATH: /home/sasha/ffs
 
 default:
   image: golang:1.27
@@ -66,13 +63,13 @@ workflow:
     # прод с любого тега, а имя тега идёт в имя образа после двоеточия — слэш в
     # нём Docker относит к пути, а не к тегу. В одном репозитории с приложением
     # это обязательное условие: тег его сборки (`app-v1.0.0`) сервера не касается.
-    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
       variables:
         FFS_VERSION_TAG: $CI_COMMIT_TAG
         FFS_MOVING_TAG: latest
     - if: $CI_COMMIT_TAG
       when: never
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
 
 # Здесь же работает gosec: он включён в .golangci.yml со своими исключениями и
 # понимает подавления //nolint:gosec. Отдельным бинарём его гонять нельзя — тот
@@ -103,7 +100,7 @@ lint:shell:
     entrypoint: [""]
   before_script: []
   script:
-    - shellcheck -e SC1091 deploy/scripts/*.sh deploy/scripts/lib/*.sh deploy/release.sh
+    - shellcheck -e SC1091 deploy/scripts/*.sh deploy/scripts/lib/*.sh deploy/release.sh deploy/backup/*.sh deploy/ci/*.sh
 
 test:
   stage: test
@@ -169,7 +166,7 @@ image:smoke:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   script:
-    - docker build --pull --provenance=false -f docker/Dockerfile --build-arg VERSION=test -t ffs:test .
+    - docker build --pull --provenance=false -f docker/Dockerfile --build-arg VERSION=test --build-arg SOURCE_SHA="$CI_COMMIT_SHA" -t ffs:test .
     - docker run -d --name ffs-test -p 8080:8080 -e ENVIRONMENT=production ffs:test
     - |
       for _ in $(seq 1 20); do
@@ -181,6 +178,42 @@ image:smoke:
       echo "$body" | grep -q '"version":"test"'
   after_script:
     - docker rm -f ffs-test || true
+
+# Offline config/rules/render contracts: no kubeconfig, registry or live DB.
+validate:k8s:
+  stage: build
+  image: alpine:3.24.1
+  before_script:
+    - apk add --no-cache bash python3 py3-yaml kubectl tzdata
+  script:
+    - python3 -m unittest discover -s k8s/tests -v
+    - python3 -m unittest discover -s deploy/ci/tests -v
+    - python3 k8s/render.py --config k8s/tests/synthetic.json --mode restore > /tmp/restore.yaml
+    - python3 k8s/render.py --config k8s/tests/synthetic.json --mode restore --check /tmp/restore.yaml
+
+# Real synthetic SQLite/CLI/rsync contracts; no Docker or external SSH endpoint.
+validate:backup:
+  stage: test
+  before_script:
+    - mkdir -p "$GOCACHE" "$GOMODCACHE"
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends python3 rsync openssh-client util-linux
+  script:
+    - python3 -m unittest discover -s deploy/backup -v
+
+# Mandatory MR backup build and actual offline WAL/restore smoke; no login/push.
+image:backup-smoke:
+  stage: build
+  extends: .dind
+  image: docker:29-cli
+  before_script:
+    - apk add --no-cache bash
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - docker build --pull --provenance=false -f docker/Dockerfile --build-arg VERSION=test --build-arg SOURCE_SHA="$CI_COMMIT_SHA" -t "ffs-local-app:$CI_COMMIT_SHA" .
+    - docker build --provenance=false -f deploy/backup/Dockerfile.k8s --build-arg "APP_IMAGE=ffs-local-app:$CI_COMMIT_SHA" --build-arg "SOURCE_SHA=$CI_COMMIT_SHA" --build-arg VERSION=test --build-arg LOCAL_SMOKE=1 -t "ffs-local-backup:$CI_COMMIT_SHA" .
+    - bash deploy/backup/k8s-image-smoke.sh "ffs-local-app:$CI_COMMIT_SHA" "ffs-local-backup:$CI_COMMIT_SHA"
 
 # Android-клиент лежит в этом же репозитории (A-13), поэтому его джобы отсекаются `changes:`:
 # серверная правка не должна тянуть Android SDK и Gradle. В тег-пайплайне `changes:` истинно
@@ -310,26 +343,27 @@ android:publish:
     - scp -P "$DEPLOY_SSH_PORT" android/app/build/outputs/apk/release/app-release.apk "$DEPLOY_USER@$DEPLOY_HOST:$APK_DIR/$apk_name"
     - $run_ssh "cp '$APK_DIR/$apk_name' '$APK_DIR/.ffs.apk.tmp' && mv -f '$APK_DIR/.ffs.apk.tmp' '$APK_DIR/ffs.apk'"
 
+# Both immutable refs come from this exact source; artifact appears after smoke.
 release-image:
   stage: release
   extends:
     - .dind
     - .release-tags
   image: docker:29-cli
+  interruptible: false
+  resource_group: ffs-publish
   before_script:
+    - apk add --no-cache bash git
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - printf '%s' "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
   script:
-    # --provenance=false: иначе BuildKit кладёт рядом attestation-манифест, то
-    # есть выпускает manifest list, и реестр отвечает «blob unknown to registry»
-    # на индекс, ссылающийся на ещё не доехавшего ребёнка. Образ
-    # одноплатформенный, список манифестов ему не нужен.
-    - |
-      docker build --pull --provenance=false -f docker/Dockerfile \
-        --build-arg VERSION="$FFS_VERSION_TAG" \
-        -t "$CI_REGISTRY_IMAGE:$FFS_VERSION_TAG" \
-        -t "$CI_REGISTRY_IMAGE:$FFS_MOVING_TAG" .
-    - docker push "$CI_REGISTRY_IMAGE:$FFS_VERSION_TAG"
-    - docker push "$CI_REGISTRY_IMAGE:$FFS_MOVING_TAG"
+    - bash deploy/ci/publish-images.sh
+  artifacts:
+    reports:
+      dotenv: build/images.env
+    paths:
+      - build/images.env
+    expire_in: 1 week
   after_script:
     - docker logout "$CI_REGISTRY"
 
@@ -347,42 +381,25 @@ release-image:
     - (cat "$DEPLOY_KNOWN_HOSTS"; echo) > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
     - printf 'IdentityFile ~/.ssh/id_deploy\nIdentitiesOnly yes\nBatchMode yes\n' > ~/.ssh/config
 
+# No main/MR/app-v writer. Owner must not cut a server tag before DevOps has
+# accepted first restore; the protected variable is enabled only after that.
 deploy:
   stage: deploy
-  extends:
-    - .release-tags
-    - .deploy-ssh
-  needs:
-    - release-image
-  environment:
-    name: production
-    url: https://ffs.shatrov.tech
-  script:
-    - run_ssh="ssh -p $DEPLOY_SSH_PORT $DEPLOY_USER@$DEPLOY_HOST"
-    # Конфигурация окружения едет из репозитория целиком: иначе правка compose
-    # или Caddyfile доезжает до сервера руками, то есть однажды не доезжает.
-    # .env остаётся на сервере: там раскладка машины и адрес образа.
-    - $run_ssh mkdir -p "$FFS_TARGET_PATH"
-    - tar -czf - -C deploy --exclude='.env' . | $run_ssh tar -xzf - -C "$FFS_TARGET_PATH"
-    # Токен реестра уходит на stdin, а не аргументом: аргументы удалённого
-    # процесса видны в `ps` на сервере всё время деплоя.
-    - |
-      printf '%s\n' "$CI_JOB_TOKEN" | $run_ssh bash "$FFS_TARGET_PATH/release.sh" \
-        "$FFS_TARGET_PATH" "$CI_REGISTRY" "$CI_REGISTRY_USER" "$CI_REGISTRY_IMAGE:$FFS_VERSION_TAG"
-
-# Дым после выката: сервис отвечает снаружи, по домену и через общий Caddy, а не
-# только «контейнер поднялся». До `cmd/server setup` /health отвечает 200 с
-# setup_complete: false — это тоже успех.
-smoke:
-  stage: deploy
-  extends: .release-tags
   image: alpine:3.24.1
+  interruptible: false
+  resource_group: ffs-stage
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push" && $FFS_STAGE_RESTORE_COMPLETE == "true"'
   needs:
-    - deploy
+    - job: release-image
+      artifacts: true
+  environment:
+    name: stage
+    url: https://ffs.shatrov.tech
   before_script:
-    - apk add --no-cache curl
+    - apk add --no-cache python3 py3-yaml kubectl tzdata
   script:
-    - curl -fsS --max-time 20 https://ffs.shatrov.tech/health
+    - python3 deploy/ci/deploy-stage.py
 
 # Зеркало на GitHub. Нативное push-зеркало GitLab не годится: свой публичный
 # ключ оно отдаёт только в UI, и завести его скриптом нечем. Здесь тот же
