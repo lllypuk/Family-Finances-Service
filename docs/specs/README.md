@@ -2,6 +2,25 @@
 
 Результаты сквозного аудита Family Finances Service перед self-hosted развёртыванием.
 
+## Статус кодового среза на 16.11.2026 — T0059
+
+Подготовлены k3s manifests/render/bootstrap для одной семьи и SQLite writer,
+app/backup images одного SHA, native CLI snapshots с actual KEEP, scoped RAID
+generations/readback/isolated restore, MR gates и protected server tag delivery.
+Main только публикует пару immutable refs, без runtime deploy. Android APK/signing/
+mini TLS/GitHub mirror сохранены. API/domain/schema этим срезом не меняются.
+[Кодовый план](../plans/completed/20261116-ffs-stage-k8s-backups.md),
+[миграция/rollback](../../k8s/README.md), [backup runbook](../../deploy/backup/README.md).
+
+Это не подтверждение runtime readiness. Pending DevOps T0060: actual preflight,
+owner merge/green-main refs, source fencing/final snapshot, standalone restore
+и all-table diff0, accepted-image migration rehearsal, one-writer route switch,
+observability, контролируемая Android/API приёмка, scoped offsite/manual backup,
+реальная scheduled night и weekly isolated restore/retention evidence. Порядок:
+hub-dev → fitness → DPP → hub-stage → FFS. Старые данные/volumes/images/backups
+сохраняются; ранние tags, автоматический setup/reset-password и paid LLM smoke
+не допускаются. Исторические live-аудиты ниже не являются evidence этого переноса.
+
 | Документ | О чём |
 |---|---|
 | [001-project-assessment.md](001-project-assessment.md) | Общая оценка: архитектура, качество кода, тесты, что готово и что нет |

@@ -1,5 +1,10 @@
 # Deployment
 
+Current stage contracts: [k3s migration/rollback runbook](../k8s/README.md) and
+[backup/isolated restore runbook](backup/README.md). Runtime migration and real
+manual/night/weekly proofs remain pending DevOps. The compose installation below
+is a preserved legacy layout, not the first-restore procedure for an existing family.
+
 One family per instance ([spec 005](../docs/specs/005-api-only-redesign.md)). The image is built by
 GitLab CI and pulled from `registry.gitlab.shatrov.tech`; nothing is compiled on the server.
 
@@ -144,10 +149,10 @@ checks normal-mode fencing/restore attestations, applies the nonsecret set, wait
 and the release version. Apply, rollout and health share resource group `ffs-stage`.
 
 Do not cut an early server tag. First restore uses immutable green-main image refs
-with app replicas 0 and both CronJobs suspended, as described in [the render
-contract](../k8s/CONTRACT.md). Owner merge or a green main is not permission to start
+with app replicas 0 and both CronJobs suspended, as described in [the runbook](../k8s/README.md)
+and [render contract](../k8s/CONTRACT.md). Owner merge or a green main is not permission to start
 a writer. Only after DevOps accepts the isolated rehearsal, final restore, source
-writer fencing and route change may the protected variable
+writer fencing, route change and manual/night/weekly backup proofs may the protected variable
 `FFS_STAGE_RESTORE_COMPLETE=true` enable ordinary tag delivery. Until then no CI
 server deploy job runs. Neither `main`, MRs nor `app-v*` deploy the FFS runtime.
 
@@ -157,7 +162,7 @@ APKs through the existing mini/Caddy path. The commands below describe legacy co
 rollback only; k3s migration rollback requires the separate DevOps runbook and a
 consistent SQLite transfer after any new writes.
 
-Rollback is a previous image, no rebuild involved:
+For a compatible unchanged legacy schema, rollback selects a retained previous image:
 
 ```bash
 cd /home/sasha/ffs
@@ -167,8 +172,8 @@ docker compose up -d --wait
 ```
 
 If the newer release migrated the database, restore the snapshot it took first — see below. Image
-tags older than the registry cleanup policy are gone; re-running the old pipeline's `release-image`
-job builds that commit again.
+tags may be removed by registry cleanup. Save accepted source and target images before
+migration; rebuilding an old commit does not preserve its original image digest.
 
 ### Rolling back across a migration
 
@@ -214,18 +219,19 @@ Each successful copy logs `backup created` with `duration_ms` and `size` — `do
 grep 'backup created'` shows how long `VACUUM INTO` takes on this database (the API route runs inside
 `SERVER_WRITE_TIMEOUT`, 15 s).
 
-Restore is manual, over ssh — there is no restore endpoint or subcommand:
+Restore is an operator procedure; there is no restore API or server subcommand.
+Use the [standalone verification/restore recipe](backup/README.md#standalone-restore-recipe)
+in a new isolated target, after fencing all app/API/cron/timer writers. Preserve
+original DB/WAL/SHM, all old backups, config and images with checksums/permissions;
+stop containers without down/delete. Verify snapshot vs restore schema and every
+table count/hash before migration rehearsal and starting one writer. Never copy a
+live .db alone or remove its sidecars. Stage rollback after new writes needs the
+[reverse-transfer procedure](../k8s/README.md#rollback-точка-зависит-от-новых-writes).
 
-```bash
-cd /opt/family-budget
-docker compose down
-cp backups/backup_20260904_030000.db data/budget.db
-chown 1000:1000 data/budget.db
-rm -f data/budget.db-wal data/budget.db-shm
-docker compose up -d
-```
-
-Check a backup before trusting it: `sqlite3 backups/<file>.db 'PRAGMA integrity_check'`.
+For k3s nightly/weekly, native snapshots remain in actual /backups with actual
+KEEP, while verified generations live in a private k3s-archive child and the scoped
+RAID root. API/root retention semantics remain unchanged; new archive cleanup
+does not remove legacy backups. See [backup protocol](backup/PROTOCOL.md).
 
 ## Monitoring
 

@@ -59,6 +59,41 @@ class SnapshotTests(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)],
                               capture_output=True, text=True, timeout=20, check=False)
 
+    def documented_restore(self):
+        markdown = SCRIPT.with_name("README.md").read_text()
+        recipe = markdown.split("<!-- executable-example: isolated-restore -->\n```bash\n", 1)[1].split("\n```", 1)[0]
+        evidence = self.root / "evidence"
+        evidence.mkdir(mode=0o700, exist_ok=True)
+        env = dict(os.environ, SOURCE_SNAPSHOT=str(self.source),
+                   RESTORE_TARGET=str(self.root / "restored"), EVIDENCE_DIR=str(evidence))
+        return subprocess.run(["bash", "-c", recipe], cwd=ROOT, env=env,
+                              capture_output=True, text=True, timeout=30)
+
+    def test_documented_restore_recipe_proves_equality_without_changing_source(self):
+        before = self.source.read_bytes()
+        result = self.documented_restore()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reports = [(self.root / "evidence" / name).read_bytes()
+                   for name in ("source.json", "restored.json", "compared.json")]
+        self.assertEqual(reports[0], reports[1])
+        self.assertEqual(reports[0], reports[2])
+        self.assertEqual(self.source.read_bytes(), before)
+        self.assertEqual(CHECK.inspect_snapshot(self.root / "restored/budget.db"),
+                         CHECK.inspect_snapshot(self.source))
+
+    def test_documented_restore_recipe_stops_on_corruption_and_never_overwrites(self):
+        self.source.write_bytes(b"corrupt synthetic snapshot")
+        self.assertNotEqual(self.documented_restore().returncode, 0)
+        self.assertFalse((self.root / "restored").exists())
+        self.source.unlink()
+        fixture(self.source)
+        target = self.root / "restored"
+        target.mkdir()
+        sentinel = target / "budget.db"
+        sentinel.write_bytes(b"existing target must survive")
+        self.assertNotEqual(self.documented_restore().returncode, 0)
+        self.assertEqual(sentinel.read_bytes(), b"existing target must survive")
+
     def test_report_is_read_only_and_contains_no_row_values(self):
         before = self.source.read_bytes()
         result = self.cli("inspect", self.source)

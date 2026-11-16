@@ -1,7 +1,7 @@
 # Контракт render/bootstrap (T0059)
 
 Это кодовый пакет, не разрешение на apply. Runtime исполняет только DevOps T0060.
-Полный перенос/откат и приёмка описываются в следующей задаче runbook.
+Полный перенос/откат и приёмка описаны в [runbook](README.md).
 
 `python3 k8s/render.py --config /private/ffs-nonsecret.json --mode restore > /private/restore.yaml`
 строит весь набор offline через `kubectl kustomize` в temp directory. Никаких
@@ -95,4 +95,4 @@ apply namespace ffs, rollout deployment/ffs и public health setup_complete/vers
 в одной resource_group ffs-stage. Никаких Secrets/RBAC/exec/SSH/live-DB операций;
 namespace/bootstrap/Secrets создаёт DevOps. Все старые compose/Android APK/mirror
 инструменты сохранены; FFS SSH deploy больше не вызывается. Полный runbook и
-runtime evidence остаются следующей задачей.
+runtime evidence описаны в [runbook](README.md), фактическая приёмка pending DevOps.

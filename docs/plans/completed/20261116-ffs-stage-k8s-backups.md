@@ -185,32 +185,49 @@ Fresh reviewer `/root/ffs_stage_plan_review` (без истории, тольк�
   локальная проверка CI rules/config и shellcheck exit0.
 
 ### Task 6: Runbook, полные гейты и статус кодового среза
-- [ ] Написать k8s/README.md и deploy/backup/README.md, обновить README/CLAUDE/
+- [x] Написать k8s/README.md и deploy/backup/README.md, обновить README/CLAUDE/
   deploy/CLAUDE/gitlab-ci skill/specstatus только о final contracts. Raw secret paths,
   никакой DB/env в Git. После завершения перенести plan в completed и исправить ссылки.
-- [ ] Runbook: future actualpreflight/sourceSHA+image save+config/UID/KEEP/schedules/
+- [x] Runbook: future actualpreflight/sourceSHA+image save+config/UID/KEEP/schedules/
   backup/ресурсы; ownermerge→greenmain обаimmutablemain-refs→isolatedrehearsal;
   FIRSTapply app0/jobs suspended; остановить source app+ВСЕ backupcron/APIwriters;
   согласованный финальный snapshot штатнымCLI либо stopped WAL-aware backup method,
   сохранить original data+WAL+SHM+ALLoldbackups/config+checksums без удаления.
-- [ ] Restore offline newtarget, source snapshot manifest vs restored diff0 (schema/
+- [x] Restore offline newtarget, source snapshot manifest vs restored diff0 (schema/
   all table counts/hashes), oldbackup files bytes/permissions match; acceptedapp oncopy
   migration rehearsal до live; setup/reset-password запрещены. One writer: enableapp1,
   route Caddy via landing acceptedchange (TLS/bodylimits/APKstaymini), observability.
-- [ ] Beforewrites rollback route+oldsource only whileconsistent/no new writes;
+- [x] Beforewrites rollback route+oldsource only whileconsistent/no new writes;
   afterwrites stopbothsides→reverseconsistentSQLitetransfer+verify→route. Old containers
   onlystop/неdown/неdelete, tomes/dumps/imagesretain; no hidden cleanup/stage7.
-- [ ] §6 scopedkey/rrsync/remote retention manual+readback+restore и actual schedulednight+
+- [x] §6 scopedkey/rrsync/remote retention manual+readback+restore и actual schedulednight+
   weeklyisolatedrestore evidence pending DevOps; старые timers не выключать до proof.
   UI/API honest limitation: noHTMLlogin/card, controlled account/write/read/logout only
   согласованныеточныеIDs через текущийклиент/API и agentbrowser publichealth; чужие
   данные/пароли/семью не менять, платныйLLM невызывать. Runtimequeue afterhubdev→fitness→dpp→hubstage.
-- [ ] Выполнить EXACT `make fmt`, `make test`, `make lint` (0issues), pinnedfmt--diff,
+- [x] Выполнить EXACT `make fmt`, `make test`, `make lint` (0issues), pinnedfmt--diff,
   `make test-coverage`, `make build`, `make compose-config`, `make caddy-validate`,
   shellcheck CIвсехизменённыхscripts, pinnedgovulncheck1.9.0 ./..., все новыеunittest/
   render/CIchecks и actualbackupimage smoke. Логи в .ralphex/ или /tmp внеGit,
   короткий отчёт скомандами/exitcodes/realfailures/непроверенным. Не выполнять db-reset
   против настоящих данных, не гонять неизменённый Android билд без причины.
+
+
+## Local validation receipt — Task 6, 2026-11-16
+
+All commands below exited 0; logs `/tmp/ffs-task6-*.log` remain outside Git.
+- EXACT `make fmt`, `make test`, `make lint` (0 issues); golangci-lint v2.15.0 `fmt --diff`.
+- `make test-coverage`, `make build`, `make compose-config`, `make caddy-validate`.
+- CI ShellCheck: `shellcheck -e SC1091 deploy/scripts/*.sh deploy/scripts/lib/*.sh deploy/release.sh deploy/backup/*.sh deploy/ci/*.sh` in koalaman/shellcheck-alpine:stable.
+- Pinned `.tools/govulncheck` v1.9.0 `./...`: 0 reachable vulnerabilities, 0 in imported packages; one advisory in a required module outside imported packages (exit 0).
+- `python3 -m unittest discover -s deploy/backup -v` (28 tests), `-s k8s/tests -v` (14), `-s deploy/ci/tests -v` (9). Includes executable documented render/restore recipes, corrupt-source refusal and existing-target preservation.
+- `kubectl kustomize k8s/overlays/prod`; synthetic restore render and saved-file `--check`.
+- Local app and backup Docker builds (same SOURCE_SHA/version, unpublished LOCAL_SMOKE parent), actual `bash deploy/backup/k8s-image-smoke.sh ffs-local-app:task6 ffs-local-backup:task6`: UID1000 and UID23456, WAL/rows, nightly/weekly, restored app, corrupt/missing negatives all pass.
+
+No failed gates in this task. No live DB/env/secrets, deployment, publication,
+source probes, timers or unchanged Android build were used. External GitLab lint,
+full review/MR/CI and all actual runtime/manual/night/weekly proofs remain pending
+as described below; code-ready does not mean runtime-ready.
 
 ## Post-Completion (external, no implementation checkboxes)
 - GitLab CI lint metadata API после кода (внешняя проверка без tag/deploy); затем

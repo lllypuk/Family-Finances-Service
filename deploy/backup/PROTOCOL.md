@@ -2,7 +2,8 @@
 
 These helpers prepare the k3s backup contract; they do not install a timer, access
 mini, deploy a workload or change existing backup/API retention. Kubernetes
-wiring and the migration runbook are subsequent plan tasks.
+wiring is in `k8s/`; the [migration runbook](../../k8s/README.md) and
+[backup runbook](README.md) describe the final contracts and pending runtime proofs.
 
 ## Tooling image and offline smoke
 
@@ -47,8 +48,9 @@ Both jobs require actual `BACKUP_DIR`, mandatory positive `BACKUP_KEEP`,
 SSH always uses StrictHostKeyChecking, BatchMode and IdentitiesOnly, without user
 SSH config. Mount the readable private key with no group/other permissions.
 Paths must be absolute with no symlinks, traversal or control characters. For
-Kubernetes Secret volumes, mount individual files with subPath rather than pass
-projected symlink paths. Do not make Secret files more permissive for these jobs.
+Kubernetes Secret volumes, the init helper materializes projected symlink bytes
+into owned private regular files; do not pass projected paths directly to the
+backup helper. Do not make Secret files more permissive for these jobs.
 
 Nightly additionally requires existing nonempty `DATABASE_PATH`, immutable
 `APP_IMAGE` and `BACKUP_IMAGE` refs, accepted full 40-character `SOURCE_SHA`, and

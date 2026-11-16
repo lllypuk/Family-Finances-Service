@@ -48,6 +48,16 @@ class RenderTests(unittest.TestCase):
     def documents(self):
         return list(yaml.safe_load_all(self.restore))
 
+    def test_documented_offline_render_recipe_runs_without_cluster_credentials(self):
+        markdown = (ROOT / "README.md").read_text()
+        recipe = markdown.split("<!-- executable-example: offline-render -->\n```bash\n", 1)[1].split("\n```", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, TMPDIR=directory, KUBECONFIG="/missing/synthetic-kubeconfig")
+            result = subprocess.run(["bash", "-c", recipe], cwd=ROOT.parent, env=env,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_restore_render_is_fenced_stable_and_has_both_pvcs(self):
         self.assertEqual(self.restore, RENDER.render(synthetic(), "restore"))
         documents = self.documents()
