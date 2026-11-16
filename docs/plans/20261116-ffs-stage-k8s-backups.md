@@ -93,18 +93,18 @@ Fresh reviewer `/root/ffs_stage_plan_review` (без истории, тольк�
 ## Implementation Steps
 
 ### Task 1: SQLite snapshot verification и isolated restore helpers
-- [ ] Добавить минимальные `deploy/backup/sqlite-check.py` и тесты (stdlib sqlite3):
+- [x] Добавить минимальные `deploy/backup/sqlite-check.py` и тесты (stdlib sqlite3):
   только existing regular snapshot, read-only без создания БД, integrity_check,
   foreign_key_check, nonempty expected FFS schema/family/schema_migrations not dirty.
   Отчёт без содержимого: tables/counts/deterministic hashes+schema version/hash;
   корректно сравнивать все SQL types (NULL/BLOB/text/numeric), quoting identifiers.
-- [ ] Сверка снимков сравнивает rows/schema, не binary hash VACUUM-layout.
+- [x] Сверка снимков сравнивает rows/schema, не binary hash VACUUM-layout.
   Restore только в свежую отдельную цель без source/live mount, validate before copy,
   не удалять WAL/SHM работающей БД; защита от missing/empty/corrupt/symlink/unsafe paths.
-- [ ] Тестами доказать WAL-only committed rows сохранены штатным server backup
+- [x] Тестами доказать WAL-only committed rows сохранены штатным server backup
   (server binary собрать из cmd/server, синтетическая FFS DB), source schema/data
   не мигрируется/не очищается. Проверить mismatch/corrupt/dirty schema и missing failclosed.
-- [ ] Выполнить новые unittest и существующие backup Go tests; все exit0.
+- [x] Выполнить новые unittest и существующие backup Go tests; все exit0.
 
 ### Task 2: Штатный backup → проверенная complete generation → scoped offsite
 - [ ] Добавить `deploy/backup/k8s-backup.sh` nightly/restore-check и необходимые малые
