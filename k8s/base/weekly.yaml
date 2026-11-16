@@ -1,0 +1,117 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ffs-weekly
+  labels:
+    app.kubernetes.io/name: ffs
+spec:
+  schedule: REQUIRED_SCHEDULE
+  timeZone: REQUIRED_TIMEZONE
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ffs
+            component: weekly
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          nodeSelector:
+            kubernetes.io/hostname: REQUIRED_NODE
+          imagePullSecrets:
+          - name: ffs-registry
+          terminationGracePeriodSeconds: 60
+          volumes:
+          - name: backups
+            persistentVolumeClaim:
+              claimName: ffs-backups
+          - name: tmp
+            emptyDir:
+              sizeLimit: REQUIRED_TMP_SIZE
+          - name: tools
+            configMap:
+              name: ffs-tools
+              defaultMode: 292
+          - name: private
+            emptyDir:
+              sizeLimit: REQUIRED_PRIVATE_SIZE
+          - name: ssh-secret
+            secret:
+              secretName: ffs-offsite
+              defaultMode: 288
+              items:
+              - key: key
+                path: key
+              - key: known_hosts
+                path: known_hosts
+          restartPolicy: Never
+          initContainers:
+          - name: prepare-secrets
+            image: REQUIRED_BACKUP_DIGEST
+            imagePullPolicy: IfNotPresent
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            resources: {}
+            command:
+            - python3
+            - /tools/prepare-secrets.py
+            - weekly
+            volumeMounts:
+            - name: private
+              mountPath: /private
+              readOnly: false
+            - name: tools
+              mountPath: /tools
+              readOnly: true
+            - name: ssh-secret
+              mountPath: /mounted/ssh
+              readOnly: true
+          containers:
+          - name: backup
+            image: REQUIRED_BACKUP_DIGEST
+            imagePullPolicy: IfNotPresent
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            resources: {}
+            command:
+            - /app/backup/k8s-backup.sh
+            args:
+            - restore-check
+            envFrom:
+            - configMapRef:
+                name: ffs-backup-config
+            volumeMounts:
+            - name: backups
+              mountPath: /backups
+              readOnly: false
+            - name: private
+              mountPath: /private
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              readOnly: false

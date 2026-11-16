@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ffs
+  labels:
+    app.kubernetes.io/name: ffs
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ffs
+    component: app
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http

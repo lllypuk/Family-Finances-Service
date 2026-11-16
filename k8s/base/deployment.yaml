@@ -1,0 +1,142 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ffs
+  labels:
+    app.kubernetes.io/name: ffs
+spec:
+  replicas: 0
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ffs
+      component: app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ffs
+        component: app
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '9091'
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        kubernetes.io/hostname: REQUIRED_NODE
+      imagePullSecrets:
+      - name: ffs-registry
+      terminationGracePeriodSeconds: 60
+      volumes:
+      - name: backups
+        persistentVolumeClaim:
+          claimName: ffs-backups
+      - name: tmp
+        emptyDir:
+          sizeLimit: REQUIRED_TMP_SIZE
+      - name: tools
+        configMap:
+          name: ffs-tools
+          defaultMode: 292
+      - name: data
+        persistentVolumeClaim:
+          claimName: ffs-data
+      initContainers:
+      - name: sqlite-guard
+        image: REQUIRED_BACKUP_DIGEST
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources: {}
+        command:
+        - python3
+        - /tools/startup-guard.py
+        env:
+        - name: DATABASE_PATH
+          valueFrom:
+            configMapKeyRef:
+              name: ffs-config
+              key: DATABASE_PATH
+        volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: false
+        - name: tools
+          mountPath: /tools
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+          readOnly: false
+      containers:
+      - name: app
+        image: REQUIRED_APP_DIGEST
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources: {}
+        command:
+        - /app/family-budget-service
+        envFrom:
+        - configMapRef:
+            name: ffs-config
+        env:
+        - name: LLM_YANDEX_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: ffs-runtime
+              key: LLM_YANDEX_API_KEY
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: metrics
+          containerPort: 9091
+        volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: false
+        - name: backups
+          mountPath: /backups
+          readOnly: false
+        - name: tmp
+          mountPath: /tmp
+          readOnly: false
+        startupProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3

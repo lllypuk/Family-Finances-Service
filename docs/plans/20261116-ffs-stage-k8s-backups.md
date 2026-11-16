@@ -148,25 +148,25 @@ Fresh reviewer `/root/ffs_stage_plan_review` (без истории, тольк�
 - [x] Собрать app+backup образы без push, выполнить actual smoke и related tests exit0.
 
 ### Task 4: k3s manifests, firstapply0, внешняя конфигурация и минимальный bootstrap
-- [ ] Добавить k8s/base+overlays/prod (namespace ffs), PVC data+backups local-path RWO,
+- [x] Добавить k8s/base+overlays/prod (namespace ffs), PVC data+backups local-path RWO,
   Deployment app replicas1/Recreate, Service8080/Ingress actual host, metrics9091
   private only+scrape annotations. Нет PG/Garage/HPA/второго app/TLS/NodePort/extraUI.
-- [ ] Непривилегированный UID/GID1000, fsGroup/OnRootMismatch, readOnlyRootFilesystem,
+- [x] Непривилегированный UID/GID1000, fsGroup/OnRootMismatch, readOnlyRootFilesystem,
   writable dirs onlyPVC/tmp, graceful shutdown/probesGET /health. Startup guard rejects
   absent/empty SQLite/schema before app migration; no automatic setup/new family.
   Backup containers co-locate RWO data/backups same node, document single node constraint.
-- [ ] Две CronJobs nightly/weekly как §6, native backup command; nightly dataRW для
+- [x] Две CronJobs nightly/weekly как §6, native backup command; nightly dataRW для
   SQLite WAL+backups, weekly НЕ монтирует live data PVC и НЕ имеет app access secrets
   кроме архивных bytes. concurrencyForbid+sharedflock; deadlines/history/resources.
   Для manifest restore render FIRST app0 + обеjobs suspended ДО apply, PVC существуют.
-- [ ] render/check helpers требуют app/backup @sha256 + same accepted fullSOURCE_SHA,
+- [x] render/check helpers требуют app/backup @sha256 + same accepted fullSOURCE_SHA,
   actual nonsecret config/snapshotpath/host/TRUSTED_PROXIES/KEEP/storage/resources и
   schedules; no guessed source defaults/secret literals. Dry render fixtures заведомо
   synthetic. Config-only update rolls app; cronpod config hashes. Secret examples беззначений.
-- [ ] Bootstrap namespace/scopedCI SA+RBAC отдельно от обычного deploy; CI не управляет
+- [x] Bootstrap namespace/scopedCI SA+RBAC отдельно от обычного deploy; CI не управляет
   secrets/RBAC, не exec/live-DB. Приватные env/LLM/source snapshot монтируются Secret
   созданным только DevOps. Проверять namespace object narrow permissions если нужен.
-- [ ] Контрактные tests: restore0/suspend before firstapply, normal1/Recreate, noWriters
+- [x] Контрактные tests: restore0/suspend before firstapply, normal1/Recreate, noWriters
   guard/missingpins/wrongSHA/secretavoid/invalidpaths/proxyCIDRs/retention/rollout hashes,
   render same inputs stable, jobs correct mounts. Offline kubectl kustomize/check exit0.
 
