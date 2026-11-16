@@ -14,8 +14,30 @@ over `deploy/**` (SC1091 is off: the libs are sourced through a computed path), 
 `govulncheck`, `make build`, `docker compose config` for all three layouts and `caddy validate`. `gosec` is
 part of golangci-lint here, not a separate job: run standalone it ignores the `//nolint:gosec` suppressions and
 the `.golangci.yml` exclusions, and fails on lines the linter deliberately passes.
-On a merge request it also builds the image and curls `/health` inside it; on `main` and on a `vX.Y.Z` tag it
-pushes the image to `registry.gitlab.shatrov.tech` and deploys to the mini-server (see "Deployment" below).
+On an MR it builds the app and backup images without publication, curls app `/health`
+and runs the mandatory real offline WAL/restore smoke with both images, including
+UID1000/23456 and missing/corrupt negatives. `validate:backup` runs synthetic native
+CLI/SQLite/rsync contracts; `validate:k8s` runs render and CI rules/delivery tests.
+On main and protected server vX.Y.Z pushes, `release-image` publishes both images
+from the same full accepted SOURCE_SHA/version. The backup inherits the app registry
+digest, checks build-info/labels and passes actual smoke before paired dotenv
+`build/images.env` is produced. Both immutable refs/digests/source SHAs and version
+are in that artifact; moving main/latest tags are not deployment pins.
+
+Main never deploys runtime. First restore is a separate DevOps procedure on green-main
+immutable refs, app0 and both jobs suspended BEFORE first apply. No early server tag.
+Only a protected server vX.Y.Z push with FFS_STAGE_RESTORE_COMPLETE=true can run the
+ordinary deploy. Protected file variables KUBECONFIG (ffs-ci scope) and FFS_STAGE_CONFIG
+(actual nonsecret renderer JSON with fencing/restore attestations) are supplied by
+DevOps. The job replaces only paired image identity, renders/checks, applies the
+nonsecret namespace ffs set, waits rollout and checks public health setup/version,
+all in resource_group ffs-stage. No Secrets/RBAC/exec/SSH/live-DB operations in that
+delivery. Runtime bootstrap/Secrets, first restore, routes and scheduled backup
+evidence belong to DevOps; see [runbook](../../../k8s/README.md).
+
+FFS SSH deploy is replaced; deploy/release.sh and compose/install stay legacy tools.
+The .deploy-ssh template is still used by Android APK publication. app-v* signing,
+APK/signature atomic delivery on mini, and GitHub mirror remain unchanged.
 Both tag patterns (`.release-tags`, `.android-rules`) are exact on purpose: the Android client shares this
 repository (decision A-13 in `docs/specs/005-api-only-redesign.md`) and releases under its own tag namespace,
 which must not build or deploy the server — and a tag with a slash could not name a Docker image anyway.

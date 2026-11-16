@@ -1,0 +1,88 @@
+{
+  "source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "app_source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "backup_source_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "app_image": "synthetic.invalid/ffs@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "backup_image": "synthetic.invalid/ffs-backup@sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "host": "ffs.synthetic.invalid",
+  "node": "synthetic-node",
+  "storage": {
+    "data": "1Gi",
+    "backups": "8Gi",
+    "tmp": "64Mi",
+    "private": "16Mi"
+  },
+  "resources": {
+    "app": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "1",
+        "memory": "512Mi"
+      }
+    },
+    "guard": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "1",
+        "memory": "512Mi"
+      }
+    },
+    "nightly": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "1",
+        "memory": "512Mi"
+      }
+    },
+    "weekly": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "1",
+        "memory": "512Mi"
+      }
+    }
+  },
+  "schedules": {
+    "nightly": "15 2 * * *",
+    "weekly": "45 3 * * 0"
+  },
+  "time_zone": "Etc/UTC",
+  "config_snapshot_path": "/private/config",
+  "offsite_host": "backup@synthetic.invalid",
+  "secret_revision": "synthetic-1",
+  "source_writers_fenced": false,
+  "restore_verified": false,
+  "env": {
+    "SERVER_HOST": "0.0.0.0",
+    "SERVER_PORT": "8080",
+    "SERVER_READ_TIMEOUT": "15s",
+    "SERVER_WRITE_TIMEOUT": "15s",
+    "SERVER_IDLE_TIMEOUT": "60s",
+    "DATABASE_PATH": "/data/synthetic.db",
+    "BACKUP_DIR": "/backups",
+    "BACKUP_KEEP": "2",
+    "LOG_LEVEL": "info",
+    "LOG_FORMAT": "json",
+    "LOG_OUTPUT_PATH": "stdout",
+    "ENVIRONMENT": "production",
+    "TRUSTED_PROXIES": "192.0.2.0/24",
+    "METRICS_ADDR": "0.0.0.0:9091",
+    "LLM_PROVIDER": "ollama",
+    "LLM_MODEL": "synthetic-off",
+    "LLM_TIMEOUT": "60s",
+    "LLM_OLLAMA_HOST": "",
+    "LLM_YANDEX_FOLDER": ""
+  }
+}

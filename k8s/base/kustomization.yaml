@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- deployment.yaml
+- nightly.yaml
+- weekly.yaml
+- pvc-data.yaml
+- pvc-backups.yaml
+- service.yaml
+- ingress.yaml
+configMapGenerator:
+- name: ffs-tools
+  files:
+  - startup-guard.py
+  - prepare-secrets.py

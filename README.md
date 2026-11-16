@@ -29,14 +29,14 @@ API for the Android client. One instance = one family.
 - ✅ Screenshot recognition over an Ollama daemon or Yandex AI Studio (`LLM_PROVIDER`, off by default): candidates for review,
   nothing is stored
 - ✅ Lightweight SQLite database, migrations applied at startup
-- ✅ CI/CD in GitLab: checks on every merge request, image and deploy from `main`
+- ✅ GitLab CI: MR checks and app/backup image smoke; `main` publishes both images without runtime deploy
 - ✅ Single Docker container, built from source (`docker/Dockerfile`)
 - ✅ Money as integer minor units (`amount_minor`), calendar `YYYY-MM-DD` dates, idempotent `POST`
 - ✅ Prometheus metrics (`ffs_*`) on a separate listener (`METRICS_ADDR`, off by default); `/metrics` is not
   part of `/api/v1`
-- ✅ Self-hosted deployment: one compose (`deploy/`) with Caddy, Let's Encrypt and daily CLI backups
-- ✅ Image published to `registry.gitlab.shatrov.tech` on every push to `main` and on every `v*` tag;
-  the server pulls it, `docker/docker-compose.yml` still builds locally for development
+- ✅ k3s stage code and [migration/rollback runbook](k8s/README.md): one SQLite app, verified backups and isolated restore; runtime acceptance pending DevOps
+- ✅ Paired immutable app/backup images published on `main` and protected server `vX.Y.Z`; ordinary k3s deploy requires an accepted first restore and a protected server tag
+- ✅ Legacy compose/Caddy/install remain in `deploy/`; `docker/docker-compose.yml` builds locally for development. TLS/APK delivery stays on mini
 
 ## API
 
@@ -129,7 +129,7 @@ The author of a record is taken from the token, so `user_id` in a request body i
 
 - Users are never deleted, only deactivated (`PATCH /users/:id {"is_active": false}`)
 - Backup **restore** is deliberately not exposed over the API and has no subcommand — in production it is
-  manual over ssh ([deploy/README.md](deploy/README.md)); `make sqlite-restore` is a dev-only `cp`
+  an operator procedure ([k3s runbook](k8s/README.md), [isolated restore helper](deploy/backup/README.md)); `make sqlite-restore` is a dev-only `cp`
 - More than one currency: a family has exactly one, and it can no longer be changed once a transaction, a month-end balance, a holding snapshot or a holding plan exists
 
 ## 🏗️ Architecture and Technology Stack
@@ -238,10 +238,11 @@ make help             # Show all commands
 ├── migrations/              # 001_consolidated.{up,down}.sql + numbered NNN_* steps
 ├── tests/integration/       # HTTP tests over the full stack, OpenAPI coverage test
 ├── docs/                    # Product brief, tech stack, audits (specs/), plans, API contract
-├── deploy/                  # Self-hosted deployment: compose + Caddy + install/release scripts
+├── k8s/                     # Stage manifests, fail-closed renderer, migration/rollback runbook
+├── deploy/                  # Backup image/helpers, CI delivery, legacy compose/Caddy/install
 ├── docker/                  # Dockerfile + docker-compose.yml
 ├── android/                 # Android client: :app (Compose) + :core:api (generated client, transport)
-└── .gitlab-ci.yml           # CI/CD: checks, image, deploy to the mini-server
+└── .gitlab-ci.yml           # MR gates; paired publishing; protected server tag delivery to k3s
 ```
 
 ## Configuration
@@ -313,6 +314,14 @@ make lint              # Code quality checks
 
 ## 🏠 Self-Hosted Deployment
 
+The [k3s stage runbook](k8s/README.md) covers the accepted-image first restore,
+one SQLite writer, verified backups, migration rehearsal and rollback. Main publishes
+paired app/backup images without deployment; only protected server vX.Y.Z deploys
+after DevOps accepts first restore. Runtime proofs are pending. TLS and Android
+APK delivery stay on mini. Existing families must not run setup/reset-password.
+
+The following installer describes a new legacy compose installation.
+
 The server pulls a prebuilt image; nothing is compiled there. Two layouts share one file set and are
 chosen by `COMPOSE_FILE` in `.env`: compose starts its own Caddy with Let's Encrypt, or the app joins
 the external docker network `edge` behind a Caddy that already owns 80/443 (this is how the
@@ -330,12 +339,10 @@ The installer cannot be piped into `bash` (`curl … | sudo bash`): it sources `
 `lib/docker.sh` and `lib/firewall.sh` from its own directory, which does not exist when the script
 is read from stdin. Always clone first.
 
-After the first install, updates are the pipeline's job: every green build on `main` copies `deploy/`
-to the host and runs `release.sh`, which snapshots the database, swaps the image and restarts.
-Rollback is a previous image tag in `.env`, no rebuild. If the release being rolled back migrated the
-schema, step it down first with the image that is still deployed (`docker compose run --rm --no-deps -T app
-migrate --to N`) — the older image refuses to start on a version it has no migration file for; see
-[deploy/README.md](deploy/README.md).
+FFS CI no longer copies deploy/ or invokes release.sh on mini. The script remains
+a legacy update tool, while ordinary CI delivery targets k3s after the first-restore
+gate. Preserve old data/backups/images; rollback after new writes requires a
+consistent reverse SQLite transfer and verification, as described in the runbook.
 
 The family and the first admin are created over ssh (`docker compose exec app
 /app/family-budget-service setup …`), the second user through `POST /api/v1/users`; backups are a host

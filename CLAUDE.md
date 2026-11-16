@@ -424,7 +424,13 @@ from it, and code and spec now match. **A registered route with no operation in 
 `TestOpenAPISpec_OperationsHaveIDAndErrorResponse` requiring an `operationId` and a 4xx `$ref: Error` on every
 operation). The reverse also fails it (`TestOpenAPISpec_DescribesOnlyRegisteredRoutes`): spec and routes match
 exactly, with no exceptions. See `docs/api/README.md`.
-**Deployment** is `deploy/` — see `deploy/CLAUDE.md` and `deploy/README.md`.
+**Deployment:** k3s stage contracts/runbook in `k8s/README.md` and `k8s/CONTRACT.md`;
+backup tooling/isolated restore in `deploy/backup/README.md`. Legacy compose/install
+remain in `deploy/` — see `deploy/CLAUDE.md` and `deploy/README.md`. One SQLite writer,
+first apply app0/jobs suspended, existing-family guard before migrations. No setup/
+reset-password during migration; retain original DB/WAL/SHM/backups/config/images.
+Runtime, Secrets/bootstrap, route changes and actual nightly/weekly proofs belong
+to DevOps T0060. Local code readiness does not establish runtime readiness.
 
 When runtime/dev commands disagree between documents, `Makefile` + this file win.
 
@@ -437,3 +443,8 @@ The Kotlin/Compose client to `/api/v1` lives in this repository (decision A-13).
 
 GitLab (`.gitlab-ci.yml`), the repository lives on `gitlab.shatrov.tech`; GitHub is a read-only mirror.
 Pipeline layout, runner, mirror and version pins: the `gitlab-ci` skill.
+Main publishes app+backup of the same accepted full SHA without deployment;
+`build/images.env` records both immutable registry refs/digests. Only protected
+server vX.Y.Z push can deploy after FFS_STAGE_RESTORE_COMPLETE=true; first restore
+uses green-main refs separately with app0/jobs suspended. Android APK SSH delivery
+and the read-only GitHub mirror keep their existing contracts.

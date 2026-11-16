@@ -30,6 +30,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # Финальный образ - используем alpine вместо scratch для лучшей совместимости
 FROM alpine:3.24@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b
 
+ARG VERSION=dev
+ARG SOURCE_SHA=unknown
+LABEL org.opencontainers.image.revision=$SOURCE_SHA \
+      org.opencontainers.image.version=$VERSION
+
 # Установка необходимых runtime зависимостей
 RUN apk add --no-cache ca-certificates tzdata wget
 
@@ -49,6 +54,9 @@ COPY --from=builder /app/family-budget-service /app/family-budget-service
 
 # Копирование миграций базы данных
 COPY --from=builder /app/migrations /app/migrations
+
+# Backup tooling verifies that its parent was built from the accepted source.
+RUN printf '%s\n%s\n' "$SOURCE_SHA" "$VERSION" > /app/build-info
 
 # Создание директорий для данных SQLite, бэкапов и логов
 # (deploy/docker-compose.yml монтирует /data и /backups с хоста)

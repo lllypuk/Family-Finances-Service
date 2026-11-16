@@ -69,10 +69,15 @@
 - **Метрики Prometheus** (`ffs_*` на `METRICS_ADDR`, `GET /metrics` вне роутера API; пусто — выключено)
 
 ### ✅ CI/CD & DevOps
-- **GitLab CI** (`.gitlab-ci.yml`): проверки на MR, образ в реестр и выкат на mini-server с `main`
-- **Один прод-compose** ([deploy/](../deploy/README.md)): `app` + Caddy с автоматическим TLS либо
-  оверлей за общим терминатором, `release.sh` для выката, бэкап подкомандой `backup` из cron
-- **Registry**: `registry.gitlab.shatrov.tech`, тег `main-<sha>` и `vX.Y.Z`
+- **GitLab CI** (`.gitlab-ci.yml`): MR gates и actual app/backup smoke; main публикует
+  пару immutable images одного SHA без runtime deploy; protected vX.Y.Z deploy только после first restore
+- **k3s stage** ([runbook](../k8s/README.md)): один SQLite writer, firstapply app0/jobs suspended,
+  isolated restore/diff и rollback; runtime/manual/night/weekly приёмка pending DevOps
+- **Backups** ([runbook](../deploy/backup/README.md)): native CLI с actual KEEP, complete generations,
+  scoped RAID copy/readback, weekly isolated restore; без изменения прежней API retention
+- **Legacy compose** ([deploy/](../deploy/README.md)): Caddy/install/release сохранены;
+  TLS и Android APK остаются mini, FFS SSH deploy заменён
+- **Registry**: `registry.gitlab.shatrov.tech`, app и `/backup`, main-<sha>/protected vX.Y.Z + digests
 - **Security scanning**: govulncheck, gosec в составе golangci-lint
 - **GitHub** — зеркало только для чтения
 

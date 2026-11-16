@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ffs
+  labels:
+    app.kubernetes.io/name: ffs
+spec:
+  ingressClassName: traefik
+  rules:
+  - host: REQUIRED_HOST
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: ffs
+            port:
+              number: 8080
