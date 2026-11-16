@@ -70,7 +70,9 @@ snapshot remains visible to the existing API list and freshness collector. Nativ
 CLI pruning of root `backup_*.db` remains unchanged. A concurrent API delete/prune
 that removes or changes the selected file during copy aborts publication.
 
-The job creates its own 0700 archive child without chmod of the PVC mount root.
+The job creates its own owner-only 0700 archive child; an inherited setgid bit
+(02700) is permitted without granting group/other access. The PVC mount root
+is never chmod'ed.
 It makes a 0600 private copy, verifies SQLite integrity/schema/rows, and performs
 a real restore into a new isolated scratch directory. A generation contains:
 
