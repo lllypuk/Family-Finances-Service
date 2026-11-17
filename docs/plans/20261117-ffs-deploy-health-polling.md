@@ -2,6 +2,8 @@
 
 ## Статус
 
+РЕАЛИЗОВАНО: Task1-4 закрыты; 27 unittest зелёные (виртуальное время), make fmt/test/lint чисто; test_delivery identity-подтесты переведены на HEALTH_BUDGET_SECONDS=0.0 + фейковые часы. Семантика финала — по консультации: primary = последний содержательный класс; elapsed/attempts несут факт исчерпания бюджета; "budget" — только когда ни одной попытки не было.
+
 Plan-review `e8690ee3` и консультация Codex (`/tmp/ffs-post-rollout-health-consultation.md`) учтены до кода.
 
 ## Причина (по trace Root `/tmp/devlead-ffs1393-deploy9273-failed.log`)
