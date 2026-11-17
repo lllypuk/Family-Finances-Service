@@ -97,21 +97,25 @@ def _classify(exc):
 
 def _read_health(response, expected_url, expected_version):
     final_url = getattr(response, "geturl", lambda: expected_url)()
-    if final_url != expected_url:
-        response.close()
-        return "redirect", False
-    raw = response.read(HEALTH_MAX_READ + 1)
-    response.close()
-    if len(raw) > HEALTH_MAX_READ:
-        return "json", True
     try:
+        if final_url != expected_url:
+            return "redirect", False
+        raw = response.read(HEALTH_MAX_READ + 1)
+        length = getattr(response, "headers", {}).get("Content-Length") if getattr(response, "headers", None) else None
+        if length is not None and len(raw) < int(length):
+            # Обрыв соединения до конца заявленного тела — не успех.
+            return "transport", True
+        if len(raw) > HEALTH_MAX_READ:
+            return "json", True
         health = json.loads(raw)
         ok_identity = health["version"] == expected_version and health["setup_complete"] is True
+        if ok_identity:
+            return None, True
+        return "identity", True
     except (ValueError, KeyError, TypeError):
         return "json", True
-    if ok_identity:
-        return None, True
-    return "identity", True
+    finally:
+        response.close()
 
 
 def await_public_health(url, expected_version):
@@ -134,9 +138,14 @@ def await_public_health(url, expected_version):
             klass, retriable = _classify(exc)
         if klass is None:
             if time.monotonic() <= deadline:
+                print("ffs health attempt=%d class=ok elapsed_s=%.1f action=success"
+                      % (attempts, time.monotonic() - started), file=sys.stderr)
                 return HealthResult(attempts)
             klass = "budget"
         last_class = klass
+        print("ffs health attempt=%d class=%s elapsed_s=%.1f action=%s"
+              % (attempts, klass, time.monotonic() - started, "retry" if retriable else "stop"),
+              file=sys.stderr)
         if not retriable:
             break
         pause = min(HEALTH_BACKOFF_SECONDS, max(0.0, deadline - time.monotonic()))

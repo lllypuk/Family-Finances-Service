@@ -1,5 +1,6 @@
 """Bounded post-rollout health polling: sanitized classification, virtual time."""
 
+import contextlib
 import http.client
 import io
 import json
@@ -71,6 +72,9 @@ class HealthPollingTest(unittest.TestCase):
             item = queue[0]
             if len(queue) > 1:
                 queue.pop(0)
+            if callable(item):
+                # Фабрика: свежий объект с сохранением кастомного поведения.
+                return item()
             if isinstance(item, BaseException):
                 raise item
             # Ответы не переиспользуются: закрытое тело второй раз не читается.
@@ -105,17 +109,23 @@ class HealthPollingTest(unittest.TestCase):
 
     def test_transient_transport_then_success(self):
         refused = urllib.error.URLError(ConnectionRefusedError(111))
-        result = self.poll([refused, ok()])
+        sink = io.StringIO()
+        with contextlib.redirect_stderr(sink):
+            result = self.poll([refused, ok()])
         self.assertTrue(result.ok)
         self.assertEqual(result.attempts, 2)
+        lines = sink.getvalue().splitlines()
+        self.assertTrue(any("attempt=1 class=transport" in line and "action=retry" in line for line in lines))
+        self.assertTrue(any("attempt=2 class=ok" in line and "action=success" in line for line in lines))
 
     def test_read_phase_disconnect_retried(self):
-        class Cut(io.BytesIO):
+        class Cut(Response):
             def read(self, *args):
                 raise http.client.RemoteDisconnected("peer closed")
 
-        result = self.poll([Response() and Cut(b"partial"), ok()])
+        result = self.poll([lambda: Cut(b"partial"), ok()])
         self.assertTrue(result.ok)
+        self.assertEqual(result.attempts, 2)
 
     def test_http_error_matrix(self):
         retriable = [502, 503, 500, 504, 429, 408]
@@ -142,6 +152,17 @@ class HealthPollingTest(unittest.TestCase):
         eof = urllib.error.URLError(ssl.SSLEOFError("EOF"))
         result = self.poll([eof, ok()])
         self.assertTrue(result.ok)
+
+    def test_truncated_content_length_is_transport_retry(self):
+        class Short(Response):
+            def __init__(self):
+                super().__init__(b'{"setup_complete":true,"version":"v1.2.3"}')
+                self.headers = {"Content-Length": str(self.__class__.FULL)}
+
+        Short.FULL = 2 * len(b'{"setup_complete":true,"version":"v1.2.3"}')
+        with self.assertRaises(DELIVERY.HealthCheckError) as raised:
+            self.poll([lambda: Short()] * 20)
+        self.assertEqual(raised.exception.last_class, "transport")
 
     def test_json_garbage_retried_then_success(self):
         result = self.poll([Response(b"not json"), ok()])
@@ -185,7 +206,7 @@ class HealthPollingTest(unittest.TestCase):
                 mock.patch.object(DELIVERY, "HEALTH_BUDGET_SECONDS", 0.5), \
                 mock.patch.object(DELIVERY, "HEALTH_BACKOFF_SECONDS", 0.0):
             DELIVERY.await_public_health("https://ffs.synthetic.invalid/health", "v1.2.3")
-        self.assertGreater(seen[0], 0)
+        self.assertAlmostEqual(seen[0], 0.5, places=6)
         self.assertTrue(all(0 < t <= DELIVERY.HEALTH_REQUEST_TIMEOUT for t in seen))
 
     def test_late_valid_after_deadline_is_red(self):

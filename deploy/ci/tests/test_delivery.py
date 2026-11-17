@@ -291,16 +291,21 @@ class StageDeliveryTests(unittest.TestCase):
             health.assert_not_called()
         for body in (b'{"setup_complete":false,"version":"v1.2.3"}',
                      b'{"setup_complete":true,"version":"old"}'):
-            # Виртуальное время: identity-отказ повторяется до дедлайна без реальных пауз.
+            # Виртуальное время и свежий ответ на попытку: identity-отказ
+            # реально читается и классифицируется, без реальных пауз.
             now = [0.0]
+            health_calls = []
             with patch.object(DELIVERY.RENDER, "render", return_value=rendered), \
                     patch.object(DELIVERY.subprocess, "run"), \
                     patch.object(DELIVERY.time, "monotonic", lambda: now[0]), \
                     patch.object(DELIVERY.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds)), \
-                    patch.object(DELIVERY, "HEALTH_BUDGET_SECONDS", 0.0), \
-                    patch.object(DELIVERY.urllib.request, "urlopen", return_value=io.BytesIO(body)):
-                with self.assertRaises(DELIVERY.HealthCheckError):
+                    patch.object(DELIVERY, "HEALTH_BUDGET_SECONDS", 0.5), \
+                    patch.object(DELIVERY.urllib.request, "urlopen",
+                                 side_effect=lambda *a, **k: (health_calls.append(1), io.BytesIO(body))[1]):
+                with self.assertRaises(DELIVERY.HealthCheckError) as raised:
                     DELIVERY.deliver(self.env)
+                self.assertEqual(raised.exception.last_class, "identity")
+                self.assertGreaterEqual(len(health_calls), 1)
 
 
 if __name__ == "__main__":
