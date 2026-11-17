@@ -224,6 +224,21 @@ class PublishingTests(unittest.TestCase):
         self.assertFalse(any(call[0] == "docker" for call in self.calls))
 
 
+class HealthResponse(io.BytesIO):
+    """Мок ответа с фактическим статусом и final URL (как HTTPResponse)."""
+
+    def __init__(self, body, status=200, url="https://ffs.synthetic.invalid/health"):
+        super().__init__(body)
+        self.status = status
+        self.final_url = url
+
+    def getcode(self):
+        return self.status
+
+    def geturl(self):
+        return self.final_url
+
+
 class StageDeliveryTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -274,7 +289,7 @@ class StageDeliveryTests(unittest.TestCase):
             self.assertIn("rollout", calls[1])
             self.assertEqual(url, "https://ffs.synthetic.invalid/health")
             self.assertEqual(kwargs["timeout"], 20)
-            return io.BytesIO(b'{"setup_complete":true,"version":"v1.2.3"}')
+            return HealthResponse(b'{"setup_complete":true,"version":"v1.2.3"}')
 
         with patch.object(DELIVERY.RENDER, "render", return_value=rendered), \
                 patch.object(DELIVERY.subprocess, "run", side_effect=run), \
@@ -291,11 +306,21 @@ class StageDeliveryTests(unittest.TestCase):
             health.assert_not_called()
         for body in (b'{"setup_complete":false,"version":"v1.2.3"}',
                      b'{"setup_complete":true,"version":"old"}'):
+            # Виртуальное время и свежий ответ на попытку: identity-отказ
+            # реально читается и классифицируется, без реальных пауз.
+            now = [0.0]
+            health_calls = []
             with patch.object(DELIVERY.RENDER, "render", return_value=rendered), \
                     patch.object(DELIVERY.subprocess, "run"), \
-                    patch.object(DELIVERY.urllib.request, "urlopen", return_value=io.BytesIO(body)):
-                with self.assertRaises(ValueError):
+                    patch.object(DELIVERY.time, "monotonic", lambda: now[0]), \
+                    patch.object(DELIVERY.time, "sleep", lambda seconds: now.__setitem__(0, now[0] + seconds)), \
+                    patch.object(DELIVERY, "HEALTH_BUDGET_SECONDS", 0.5), \
+                    patch.object(DELIVERY.urllib.request, "urlopen",
+                                 side_effect=lambda *a, **k: (health_calls.append(1), HealthResponse(body))[1]):
+                with self.assertRaises(DELIVERY.HealthCheckError) as raised:
                     DELIVERY.deliver(self.env)
+                self.assertEqual(raised.exception.last_class, "identity")
+                self.assertGreaterEqual(len(health_calls), 1)
 
 
 if __name__ == "__main__":
