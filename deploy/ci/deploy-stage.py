@@ -97,9 +97,14 @@ def _classify(exc):
 
 def _read_health(response, expected_url, expected_version):
     final_url = getattr(response, "geturl", lambda: expected_url)()
+    status = getattr(response, "getcode", lambda: getattr(response, "status", None))()
     try:
         if final_url != expected_url:
             return "redirect", False
+        if status != 200:
+            # urlopen поднимает HTTPError только для 4xx/5xx; прочие 2xx/3xx —
+            # не договорённый успех зонда: fail closed с sanitized кодом.
+            return "http:%s" % status, False
         raw = response.read(HEALTH_MAX_READ + 1)
         length = getattr(response, "headers", {}).get("Content-Length") if getattr(response, "headers", None) else None
         if length is not None and len(raw) < int(length):

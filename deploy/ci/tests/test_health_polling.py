@@ -153,6 +153,15 @@ class HealthPollingTest(unittest.TestCase):
         result = self.poll([eof, ok()])
         self.assertTrue(result.ok)
 
+    def test_non200_success_codes_fail_closed(self):
+        # urlopen не поднимает HTTPError на 201/202: корректный JSON с чужим
+        # кодом не должен проходить; только 200 — успех.
+        for code in (201, 202, 204):
+            with self.assertRaises(DELIVERY.HealthCheckError) as raised:
+                self.poll([lambda c=code: Response(b'{"setup_complete":true,"version":"v1.2.3"}', status=c)] * 5)
+            self.assertEqual(raised.exception.last_class, "http:%d" % code)
+            self.assertEqual(raised.exception.attempts, 1)
+
     def test_truncated_content_length_is_transport_retry(self):
         class Short(Response):
             def __init__(self):

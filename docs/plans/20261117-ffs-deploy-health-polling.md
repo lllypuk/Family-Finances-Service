@@ -2,7 +2,7 @@
 
 ## Статус
 
-РЕАЛИЗОВАНО: Task1-4 закрыты; 27 unittest зелёные (виртуальное время), make fmt/test/lint чисто; test_delivery identity-подтесты переведены на HEALTH_BUDGET_SECONDS=0.0 + фейковые часы. Семантика финала — по консультации: primary = последний содержательный класс; elapsed/attempts несут факт исчерпания бюджета; "budget" — только когда ни одной попытки не было.
+РЕАЛИЗОВАНО: Task1-3 закрыты; 30 unittest зелёные (виртуальное время), make fmt/test/lint чисто; test_delivery identity-подтесты на HEALTH_BUDGET_SECONDS=0.5 с реальным чтением ответа. Post-review (Root gap): явный статус-гард — успех только HTTP 200; 201/202/204 fail closed http:<code>; getcode/status-фолбэк в тестах реалистичен. Семантика финала — по консультации: primary = последний содержательный класс; elapsed/attempts несут факт исчерпания бюджета; "budget" — только когда ни одной попытки не было.
 
 Plan-review `e8690ee3` и консультация Codex (`/tmp/ffs-post-rollout-health-consultation.md`) учтены до кода.
 
