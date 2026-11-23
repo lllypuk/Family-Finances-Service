@@ -1,6 +1,7 @@
 package services_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -23,6 +24,18 @@ import (
 
 const statsRecentLimit = 10
 
+type mockBalanceEstimator struct {
+	mock.Mock
+}
+
+func (m *mockBalanceEstimator) EstimatedBalance(
+	ctx context.Context,
+	today date.Date,
+) (dto.AccountsBalance, bool, error) {
+	args := m.Called(ctx, today)
+	return args.Get(0).(dto.AccountsBalance), args.Bool(1), args.Error(2)
+}
+
 type statsMocks struct {
 	transactions *MockTransactionService
 	budgets      *MockBudgetService
@@ -30,6 +43,7 @@ type statsMocks struct {
 	families     *MockFamilyService
 	aggregates   *MockTransactionRepository
 	holdings     *mockHoldingRepo
+	balances     *mockBalanceEstimator
 }
 
 // totals объявляет агрегат за период; без него сводка за этот период не соберётся.
@@ -54,6 +68,7 @@ func newStatsMocks() *statsMocks {
 		families:     new(MockFamilyService),
 		aggregates:   new(MockTransactionRepository),
 		holdings:     new(mockHoldingRepo),
+		balances:     new(mockBalanceEstimator),
 	}
 }
 
@@ -61,8 +76,11 @@ func newStatsService() (services.StatsService, *statsMocks) {
 	m := newStatsMocks()
 	m.families.On("GetFamily", mock.Anything).
 		Return(&user.Family{Currency: "RUB", Timezone: "Europe/Moscow"}, nil).Maybe()
+	m.balances.On("EstimatedBalance", mock.Anything, mock.Anything).Return(dto.AccountsBalance{}, false, nil).Maybe()
 
-	return services.NewStatsService(m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings), m
+	return services.NewStatsService(
+		m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings, m.balances,
+	), m
 }
 
 // recentFilter матчит выборку последних транзакций (без дат).
@@ -459,12 +477,44 @@ func TestStatsService_Summary_DefaultPeriodUsesFamilyTimezone(t *testing.T) {
 func TestStatsService_Summary_FamilyError(t *testing.T) {
 	m := newStatsMocks()
 	m.families.On("GetFamily", mock.Anything).Return(nil, errors.New("family repository down"))
-	svc := services.NewStatsService(m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings)
+	svc := services.NewStatsService(
+		m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings, m.balances,
+	)
 
 	summary, err := svc.Summary(t.Context(), nil, nil)
 
 	require.Error(t, err)
 	assert.Nil(t, summary)
+}
+
+func TestStatsService_Summary_AccountsBalance(t *testing.T) {
+	m := newStatsMocks()
+	m.families.On("GetFamily", mock.Anything).
+		Return(&user.Family{Currency: "RUB", Timezone: "Europe/Moscow"}, nil)
+	from := date.New(2026, time.March, 1)
+	to := date.New(2026, time.March, 31)
+	prevFrom, prevTo := previousPeriod(from, to)
+	m.totals(from, to)
+	m.totals(prevFrom, prevTo)
+	m.transactions.On("GetAllTransactions", mock.Anything, recentFilter()).
+		Return([]*transaction.Transaction{}, nil)
+	m.transactions.On("CountTransactions", mock.Anything, mock.Anything).Return(1, nil)
+	m.budgets.On("GetActiveBudgets", mock.Anything, mock.Anything).Return([]*budget.Budget{}, nil)
+
+	expected := dto.AccountsBalance{
+		BalanceMinor:    150_000,
+		ReconciledMonth: "2026-02",
+		ReconciledMinor: 120_000,
+		DeltaMinor:      30_000,
+	}
+	m.balances.On("EstimatedBalance", mock.Anything, mock.Anything).Return(expected, true, nil)
+
+	svc := services.NewStatsService(
+		m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings, m.balances,
+	)
+	summary, err := svc.Summary(t.Context(), &from, &to)
+	require.NoError(t, err)
+	assert.Equal(t, &expected, summary.AccountsBalance)
 }
 
 // TestStatsService_Monthly_DefaultPeriod — без границ ряд покрывает двенадцать месяцев
@@ -577,7 +627,9 @@ func TestStatsService_Monthly_MaxPeriod(t *testing.T) {
 func TestStatsService_Monthly_FamilyError(t *testing.T) {
 	m := newStatsMocks()
 	m.families.On("GetFamily", mock.Anything).Return(nil, errors.New("family repository down"))
-	svc := services.NewStatsService(m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings)
+	svc := services.NewStatsService(
+		m.transactions, m.budgets, m.categories, m.families, m.aggregates, m.holdings, m.balances,
+	)
 
 	monthly, err := svc.Monthly(t.Context(), nil, nil)
 

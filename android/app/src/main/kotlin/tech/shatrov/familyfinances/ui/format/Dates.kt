@@ -37,6 +37,12 @@ fun formatMonth(date: LocalDate): String = date.format(monthYear).replaceFirstCh
 /** Месяц строчными посреди фразы: «Сверка · август». */
 fun formatMonthName(month: YearMonth): String = month.format(monthName)
 
+/** Месяц строчными, с годом только если год отличается от [today]: «август» или «декабрь 2025». */
+fun formatMonthRelative(
+    month: YearMonth,
+    today: LocalDate,
+): String = month.format(if (month.year == today.year) monthName else monthYear)
+
 /** Служебная метка в зоне семьи (A-06): телефон в поездке иначе показал бы чужое время. */
 fun formatDateTime(
     at: OffsetDateTime,

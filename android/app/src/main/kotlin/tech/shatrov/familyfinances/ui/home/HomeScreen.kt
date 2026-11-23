@@ -32,6 +32,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import tech.shatrov.familyfinances.R
+import tech.shatrov.familyfinances.core.api.AccountsBalance
 import tech.shatrov.familyfinances.core.api.BudgetProgress
 import tech.shatrov.familyfinances.core.api.CategoryShare
 import tech.shatrov.familyfinances.core.api.RecentTransactionItem
@@ -47,6 +48,7 @@ import tech.shatrov.familyfinances.ui.format.formatDay
 import tech.shatrov.familyfinances.ui.format.formatMoney
 import tech.shatrov.familyfinances.ui.format.formatMonth
 import tech.shatrov.familyfinances.ui.format.formatMonthName
+import tech.shatrov.familyfinances.ui.format.formatMonthRelative
 import tech.shatrov.familyfinances.ui.format.formatPercent
 import tech.shatrov.familyfinances.ui.groupedRow
 import tech.shatrov.familyfinances.ui.message
@@ -222,6 +224,10 @@ private fun Summary(
             Totals(state)
         }
 
+        summary.accountsBalance?.let { balance ->
+            item { AccountsBalanceCard(balance, state.currency, summary.to) }
+        }
+
         item { OverviewRow(onOverview) }
 
         if (card != ReconciliationCard.Loading && card != ReconciliationCard.Hidden) {
@@ -289,6 +295,60 @@ private fun Totals(state: HomeUiState.Ready) {
         )
         Text(
             text = stringResource(R.string.home_transactions, summary.current.transactionCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun AccountsBalanceCard(
+    balance: AccountsBalance,
+    currency: String,
+    asOf: LocalDate,
+) {
+    val colors = LocalAppColors.current
+    val reconciledMonth = runCatching { YearMonth.parse(balance.reconciledMonth) }.getOrNull()
+    val isCurrentMonth = reconciledMonth == YearMonth.from(asOf)
+    val formattedAmount = formatMoney(balance.balanceMinor, currency)
+    val amountText = if (isCurrentMonth) {
+        formattedAmount
+    } else {
+        stringResource(R.string.home_accounts_balance_approx, formattedAmount)
+    }
+    val monthLabel = reconciledMonth?.let { formatMonthRelative(it, asOf) } ?: balance.reconciledMonth
+    val subtitle = when {
+        isCurrentMonth -> stringResource(R.string.home_accounts_balance_reconciled, monthLabel)
+
+        balance.deltaMinor == 0L -> stringResource(R.string.home_accounts_balance_after, monthLabel)
+
+        else -> stringResource(
+            R.string.home_accounts_balance_after_delta,
+            monthLabel,
+            formatMoney(balance.deltaMinor, currency, signed = true),
+        )
+    }
+    Column(
+        modifier = Modifier
+            .padding(top = Dimens.SPACE_4)
+            .fillMaxWidth()
+            .groupedRow(RowPlace.ONLY, colors),
+        verticalArrangement = Arrangement.spacedBy(Dimens.SPACE_1),
+    ) {
+        Text(
+            text = stringResource(R.string.home_accounts_balance),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = amountText,
+            style = MaterialTheme.typography.displayMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (balance.balanceMinor < 0) colors.expense else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

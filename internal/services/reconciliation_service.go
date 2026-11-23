@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,6 +25,7 @@ type BalanceRepository interface {
 	Upsert(ctx context.Context, b *reconciliation.Balance) error
 	Delete(ctx context.Context, accountID uuid.UUID, month string) error
 	ByMonths(ctx context.Context, prev, month string) ([]*reconciliation.Balance, error)
+	UpToMonth(ctx context.Context, maxMonth string) ([]*reconciliation.Balance, error)
 }
 
 type reconciliationService struct {
@@ -240,4 +242,138 @@ func reconciliationRow(
 	}
 
 	return row, true
+}
+
+// EstimatedBalance считает ориентировочную сумму на счетах на дату today:
+// берёт последний месяц <= today со всеми заполненными остатками активных счетов и прибавляет
+// чистый поток операций после того месяца по today включительно.
+func (s *reconciliationService) EstimatedBalance(
+	ctx context.Context,
+	today date.Date,
+) (dto.AccountsBalance, bool, error) {
+	loc, err := s.location(ctx)
+	if err != nil {
+		return dto.AccountsBalance{}, false, err
+	}
+
+	accounts, err := s.accounts.List(ctx, true)
+	if err != nil {
+		return dto.AccountsBalance{}, false, fmt.Errorf("failed to list accounts: %w", err)
+	}
+	active := activeAccountDates(accounts, loc)
+	if len(active) == 0 {
+		return dto.AccountsBalance{}, false, nil
+	}
+
+	currentKey := today.MonthKey()
+	balances, err := s.balances.UpToMonth(ctx, currentKey)
+	if err != nil {
+		return dto.AccountsBalance{}, false, fmt.Errorf("failed to list account balances: %w", err)
+	}
+	if len(balances) == 0 {
+		return dto.AccountsBalance{}, false, nil
+	}
+
+	anchor, reconciledMinor, ok := latestReconciledMonth(active, balances, currentKey)
+	if !ok {
+		return dto.AccountsBalance{}, false, nil
+	}
+
+	var deltaMinor money.Minor
+	if afterStart := anchor.AddMonths(1); !afterStart.After(today) {
+		totals, sumErr := s.transactions.GetTotalsByMonth(ctx, afterStart, today)
+		if sumErr != nil {
+			return dto.AccountsBalance{}, false, fmt.Errorf(
+				"failed to sum transactions after reconciliation: %w",
+				sumErr,
+			)
+		}
+		income, expense := incomeExpense(totals)
+		deltaMinor = income - expense
+	}
+
+	return dto.AccountsBalance{
+		BalanceMinor:    reconciledMinor + deltaMinor,
+		ReconciledMonth: anchor.MonthKey(),
+		ReconciledMinor: reconciledMinor,
+		DeltaMinor:      deltaMinor,
+	}, true, nil
+}
+
+type activeAccount struct {
+	id      uuid.UUID
+	created date.Date
+}
+
+func activeAccountDates(accounts []*account.Account, loc *time.Location) []activeAccount {
+	active := make([]activeAccount, 0, len(accounts))
+	for _, a := range accounts {
+		if a.IsArchived {
+			continue
+		}
+		active = append(active, activeAccount{
+			id:      a.ID,
+			created: date.FromTime(a.CreatedAt.In(loc)),
+		})
+	}
+
+	return active
+}
+
+// latestReconciledMonth находит последний месяц <= maxKey, где у каждого активного счёта,
+// существовавшего на конец того месяца, есть запись остатка; сумма берётся по всем строкам месяца.
+func latestReconciledMonth(
+	active []activeAccount,
+	balances []*reconciliation.Balance,
+	maxKey string,
+) (date.Date, money.Minor, bool) {
+	byMonth := make(map[string][]*reconciliation.Balance)
+	months := make([]string, 0)
+	for _, b := range balances {
+		if b.Month > maxKey {
+			continue
+		}
+		if _, seen := byMonth[b.Month]; !seen {
+			months = append(months, b.Month)
+		}
+		byMonth[b.Month] = append(byMonth[b.Month], b)
+	}
+	slices.Sort(months)
+	slices.Reverse(months)
+
+	for _, key := range months {
+		first, err := date.Parse(key + "-01")
+		if err != nil {
+			continue
+		}
+		_, last := first.MonthBounds()
+		if sum, ok := completeClosingSum(active, byMonth[key], last); ok {
+			return first, sum, true
+		}
+	}
+
+	return date.Date{}, 0, false
+}
+
+func completeClosingSum(
+	active []activeAccount,
+	rows []*reconciliation.Balance,
+	last date.Date,
+) (money.Minor, bool) {
+	present := make(map[uuid.UUID]struct{}, len(rows))
+	var sum money.Minor
+	for _, b := range rows {
+		present[b.AccountID] = struct{}{}
+		sum += b.BalanceMinor
+	}
+	for _, a := range active {
+		if a.created.After(last) {
+			continue
+		}
+		if _, ok := present[a.id]; !ok {
+			return 0, false
+		}
+	}
+
+	return sum, true
 }

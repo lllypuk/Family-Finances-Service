@@ -79,21 +79,44 @@ func (r *BalanceSQLiteRepository) ByMonths(ctx context.Context, prev, month stri
 	}
 	defer rows.Close()
 
+	return scanBalances(rows)
+}
+
+// UpToMonth — все остатки счетов семьи не позже `maxMonth` (`YYYY-MM`), от новых к старым.
+func (r *BalanceSQLiteRepository) UpToMonth(ctx context.Context, maxMonth string) ([]*reconciliation.Balance, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT b.account_id, b.month, b.balance_minor, b.updated_at
+		FROM account_balances b
+		JOIN accounts a ON a.id = b.account_id
+		WHERE a.family_id = (SELECT id FROM families LIMIT 1) AND b.month <= ?
+		ORDER BY b.month DESC`,
+		maxMonth,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list account balances up to %s: %w", maxMonth, err)
+	}
+	defer rows.Close()
+
+	return scanBalances(rows)
+}
+
+func scanBalances(rows *sql.Rows) ([]*reconciliation.Balance, error) {
 	balances := make([]*reconciliation.Balance, 0)
 	for rows.Next() {
 		var (
 			b     reconciliation.Balance
 			idStr string
 		)
-		if err = rows.Scan(&idStr, &b.Month, &b.BalanceMinor, &b.UpdatedAt); err != nil {
+		if err := rows.Scan(&idStr, &b.Month, &b.BalanceMinor, &b.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("failed to scan account balance: %w", err)
 		}
+		var err error
 		if b.AccountID, err = uuid.Parse(idStr); err != nil {
 			return nil, fmt.Errorf("invalid account balance account id %q: %w", idStr, err)
 		}
 		balances = append(balances, &b)
 	}
-	if err = rows.Err(); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to iterate account balances: %w", err)
 	}
 

@@ -52,6 +52,11 @@ type holdingSeries interface {
 	SeriesValues(ctx context.Context, from, to date.Date) ([]holding.SeriesRow, error)
 }
 
+// balanceEstimator — ориентировочная сумма на счетах на сегодня от последней полной сверки.
+type balanceEstimator interface {
+	EstimatedBalance(ctx context.Context, today date.Date) (dto.AccountsBalance, bool, error)
+}
+
 // statsService считает агрегаты поверх остальных сервисов; за суммами периода ходит в statsAggregates.
 type statsService struct {
 	transactions TransactionService
@@ -60,6 +65,7 @@ type statsService struct {
 	families     FamilyService
 	aggregates   statsAggregates
 	holdings     holdingSeries
+	balances     balanceEstimator
 }
 
 // NewStatsService создаёт сервис статистики
@@ -70,6 +76,7 @@ func NewStatsService(
 	families FamilyService,
 	aggregates statsAggregates,
 	holdings holdingSeries,
+	balances balanceEstimator,
 ) StatsService {
 	return &statsService{
 		transactions: transactions,
@@ -78,6 +85,7 @@ func NewStatsService(
 		families:     families,
 		aggregates:   aggregates,
 		holdings:     holdings,
+		balances:     balances,
 	}
 }
 
@@ -123,6 +131,17 @@ func (s *statsService) Summary(ctx context.Context, from, to *date.Date) (*dto.S
 		return nil, fmt.Errorf("failed to count transactions: %w", err)
 	}
 
+	var accountsBalance *dto.AccountsBalance
+	if s.balances != nil {
+		est, ok, estErr := s.balances.EstimatedBalance(ctx, today)
+		if estErr != nil {
+			return nil, fmt.Errorf("failed to estimate accounts balance: %w", estErr)
+		}
+		if ok {
+			accountsBalance = &est
+		}
+	}
+
 	previousFrom, previousTo := previousPeriod(start, end)
 	previous, _, err := s.totalsByCategory(ctx, previousFrom, previousTo)
 	if err != nil {
@@ -146,6 +165,7 @@ func (s *statsService) Summary(ctx context.Context, from, to *date.Date) (*dto.S
 		Budgets:           budgets,
 		Recent:            recent,
 		TransactionsTotal: total,
+		AccountsBalance:   accountsBalance,
 	}, nil
 }
 

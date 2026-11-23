@@ -4,6 +4,7 @@ kotlin/tech/shatrov/familyfinances/core/api/AccountBalanceOk.kt
 kotlin/tech/shatrov/familyfinances/core/api/AccountBalanceRequest.kt
 kotlin/tech/shatrov/familyfinances/core/api/AccountOk.kt
 kotlin/tech/shatrov/familyfinances/core/api/AccountsApi.kt
+kotlin/tech/shatrov/familyfinances/core/api/AccountsBalance.kt
 kotlin/tech/shatrov/familyfinances/core/api/AuthApi.kt
 kotlin/tech/shatrov/familyfinances/core/api/Backup.kt
 kotlin/tech/shatrov/familyfinances/core/api/BackupsApi.kt

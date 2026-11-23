@@ -37,6 +37,11 @@ func (m *mockBalanceRepo) ByMonths(ctx context.Context, prev, month string) ([]*
 	return args.Get(0).([]*reconciliation.Balance), args.Error(1)
 }
 
+func (m *mockBalanceRepo) UpToMonth(ctx context.Context, maxMonth string) ([]*reconciliation.Balance, error) {
+	args := m.Called(ctx, maxMonth)
+	return args.Get(0).([]*reconciliation.Balance), args.Error(1)
+}
+
 type reconciliationMocks struct {
 	balances *mockBalanceRepo
 	accounts *mockAccountRepo
@@ -298,4 +303,150 @@ func TestReconciliationService_DeleteBalance(t *testing.T) {
 	m.balances.On("Delete", mock.Anything, id, "2026-08").Return(reconciliation.ErrBalanceNotFound)
 
 	require.ErrorIs(t, m.svc.DeleteBalance(t.Context(), id, august), reconciliation.ErrBalanceNotFound)
+}
+
+func TestReconciliationService_EstimatedBalance_FromPreviousMonth(t *testing.T) {
+	card := &account.Account{ID: uuid.New(), Name: "Карта", CreatedAt: longAgo()}
+	credit := &account.Account{ID: uuid.New(), Name: "Кредитка", CreatedAt: longAgo()}
+	today := date.New(2026, time.September, 19)
+
+	m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+	m.accounts.On("List", mock.Anything, true).Return([]*account.Account{card, credit}, nil)
+	m.balances.On("UpToMonth", mock.Anything, "2026-09").Return([]*reconciliation.Balance{
+		// Сентябрь заполнен только частично — сервис обязан откатиться на август.
+		balance(card, "2026-09", 50_000),
+		balance(card, "2026-08", 100_000),
+		balance(credit, "2026-08", -20_000),
+	}, nil)
+	m.txs.On("GetTotalsByMonth", mock.Anything, date.New(2026, time.September, 1), today).
+		Return([]transaction.MonthTotal{
+			{Month: "2026-09", Type: transaction.TypeIncome, AmountMinor: 40_000},
+			{Month: "2026-09", Type: transaction.TypeExpense, AmountMinor: 15_000},
+		}, nil)
+
+	got, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "2026-08", got.ReconciledMonth)
+	assert.Equal(t, money.Minor(80_000), got.ReconciledMinor)
+	assert.Equal(t, money.Minor(25_000), got.DeltaMinor)
+	assert.Equal(t, money.Minor(105_000), got.BalanceMinor)
+}
+
+func TestReconciliationService_EstimatedBalance_SkippedMonthSumsAllFollowing(t *testing.T) {
+	card := &account.Account{ID: uuid.New(), Name: "Карта", CreatedAt: longAgo()}
+	today := date.New(2026, time.November, 23)
+
+	m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+	m.accounts.On("List", mock.Anything, true).Return([]*account.Account{card}, nil)
+	m.balances.On("UpToMonth", mock.Anything, "2026-11").Return([]*reconciliation.Balance{
+		balance(card, "2026-09", 50_000),
+	}, nil)
+	m.txs.On("GetTotalsByMonth", mock.Anything, date.New(2026, time.October, 1), today).
+		Return([]transaction.MonthTotal{
+			{Month: "2026-10", Type: transaction.TypeIncome, AmountMinor: 30_000},
+			{Month: "2026-10", Type: transaction.TypeExpense, AmountMinor: 10_000},
+			{Month: "2026-11", Type: transaction.TypeExpense, AmountMinor: 5_000},
+		}, nil)
+
+	got, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "2026-09", got.ReconciledMonth)
+	assert.Equal(t, money.Minor(50_000), got.ReconciledMinor)
+	assert.Equal(t, money.Minor(15_000), got.DeltaMinor)
+	assert.Equal(t, money.Minor(65_000), got.BalanceMinor)
+}
+
+func TestReconciliationService_EstimatedBalance_CurrentMonthReconciled(t *testing.T) {
+	card := &account.Account{ID: uuid.New(), Name: "Карта", CreatedAt: longAgo()}
+	today := date.New(2026, time.November, 30)
+
+	m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+	m.accounts.On("List", mock.Anything, true).Return([]*account.Account{card}, nil)
+	m.balances.On("UpToMonth", mock.Anything, "2026-11").Return([]*reconciliation.Balance{
+		balance(card, "2026-11", 0),
+		balance(card, "2026-10", 10_000),
+	}, nil)
+
+	got, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "2026-11", got.ReconciledMonth)
+	assert.Equal(t, money.Minor(0), got.ReconciledMinor, "нулевой остаток — заполненная сверка")
+	assert.Equal(t, money.Minor(0), got.DeltaMinor)
+	assert.Equal(t, money.Minor(0), got.BalanceMinor)
+	m.txs.AssertNotCalled(t, "GetTotalsByMonth", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestReconciliationService_EstimatedBalance_NewAndArchivedAccounts(t *testing.T) {
+	card := &account.Account{ID: uuid.New(), Name: "Карта", CreatedAt: longAgo()}
+	fresh := &account.Account{
+		ID: uuid.New(), Name: "Новая", CreatedAt: time.Date(2026, time.November, 5, 10, 0, 0, 0, time.UTC),
+	}
+	closed := &account.Account{ID: uuid.New(), Name: "Архивная", IsArchived: true, CreatedAt: longAgo()}
+	oldClosed := &account.Account{ID: uuid.New(), Name: "Старая", IsArchived: true, CreatedAt: longAgo()}
+	today := date.New(2026, time.November, 20)
+
+	m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+	m.accounts.On("List", mock.Anything, true).Return([]*account.Account{card, fresh, closed, oldClosed}, nil)
+	m.balances.On("UpToMonth", mock.Anything, "2026-11").Return([]*reconciliation.Balance{
+		balance(card, "2026-10", 100_000),
+		// Новая карта создана в ноябре, но пользователь завёл ей «было» за октябрь — сумма должна его учесть.
+		balance(fresh, "2026-10", 20_000),
+		// Закрытая карта с записью за октябрь входит в остаток; вторая архивная без записи — не мешает.
+		balance(closed, "2026-10", 5_000),
+	}, nil)
+	m.txs.On("GetTotalsByMonth", mock.Anything, date.New(2026, time.November, 1), today).
+		Return([]transaction.MonthTotal{
+			{Month: "2026-11", Type: transaction.TypeExpense, AmountMinor: 10_000},
+		}, nil)
+
+	got, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "2026-10", got.ReconciledMonth)
+	assert.Equal(t, money.Minor(125_000), got.ReconciledMinor)
+	assert.Equal(t, money.Minor(-10_000), got.DeltaMinor)
+	assert.Equal(t, money.Minor(115_000), got.BalanceMinor)
+}
+
+func TestReconciliationService_EstimatedBalance_NilWhenUnavailable(t *testing.T) {
+	today := date.New(2026, time.November, 20)
+
+	t.Run("no active accounts", func(t *testing.T) {
+		closed := &account.Account{ID: uuid.New(), Name: "Архив", IsArchived: true, CreatedAt: longAgo()}
+		m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+		m.accounts.On("List", mock.Anything, true).Return([]*account.Account{closed}, nil)
+
+		_, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+		require.NoError(t, err)
+		assert.False(t, ok)
+		m.balances.AssertNotCalled(t, "UpToMonth", mock.Anything, mock.Anything)
+	})
+
+	t.Run("no balances at all", func(t *testing.T) {
+		card := &account.Account{ID: uuid.New(), Name: "Карта", CreatedAt: longAgo()}
+		m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+		m.accounts.On("List", mock.Anything, true).Return([]*account.Account{card}, nil)
+		m.balances.On("UpToMonth", mock.Anything, "2026-11").Return([]*reconciliation.Balance{}, nil)
+
+		_, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+		require.NoError(t, err)
+		assert.False(t, ok)
+	})
+
+	t.Run("only partial months", func(t *testing.T) {
+		card := &account.Account{ID: uuid.New(), Name: "Карта", CreatedAt: longAgo()}
+		cash := &account.Account{ID: uuid.New(), Name: "Наличные", CreatedAt: longAgo()}
+		m := newReconciliationMocks(&user.Family{Timezone: "UTC"})
+		m.accounts.On("List", mock.Anything, true).Return([]*account.Account{card, cash}, nil)
+		m.balances.On("UpToMonth", mock.Anything, "2026-11").Return([]*reconciliation.Balance{
+			balance(card, "2026-10", 10_000),
+		}, nil)
+
+		_, ok, err := m.svc.EstimatedBalance(t.Context(), today)
+		require.NoError(t, err)
+		assert.False(t, ok)
+	})
 }

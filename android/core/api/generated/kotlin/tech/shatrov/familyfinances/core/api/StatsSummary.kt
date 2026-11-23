@@ -23,6 +23,7 @@
 
 package tech.shatrov.familyfinances.core.api
 
+import tech.shatrov.familyfinances.core.api.AccountsBalance
 import tech.shatrov.familyfinances.core.api.BudgetProgress
 import tech.shatrov.familyfinances.core.api.CategoryShare
 import tech.shatrov.familyfinances.core.api.PeriodTotals
@@ -47,6 +48,7 @@ import kotlinx.serialization.Contextual
  * @param budgets Бюджеты, активные на момент запроса (не на границы периода), по убыванию утилизации
  * @param recent Последние операции семьи, по убыванию даты; не ограничены периодом
  * @param transactionsTotal Общее число операций семьи за всё время, а не за период
+ * @param accountsBalance Ориентировочная сумма на счетах на сегодня (не зависит от `from`/`to`); отсутствует, если нет активных счетов или ни одного месяца со всеми заполненными остатками. В `required` нет, чтобы клиент разбирал ответ более старого сервера. 
  */
 @Serializable
 
@@ -97,7 +99,11 @@ data class StatsSummary (
 
     /* Общее число операций семьи за всё время, а не за период */
     @SerialName(value = "transactions_total")
-    val transactionsTotal: kotlin.Int
+    val transactionsTotal: kotlin.Int,
+
+    /* Ориентировочная сумма на счетах на сегодня (не зависит от `from`/`to`); отсутствует, если нет активных счетов или ни одного месяца со всеми заполненными остатками. В `required` нет, чтобы клиент разбирал ответ более старого сервера.  */
+    @SerialName(value = "accounts_balance")
+    val accountsBalance: AccountsBalance? = null
 
 ) {
 

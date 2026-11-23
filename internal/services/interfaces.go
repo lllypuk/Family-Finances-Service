@@ -109,6 +109,9 @@ type ReconciliationService interface {
 	DeleteBalance(ctx context.Context, accountID uuid.UUID, month date.Date) error
 	// Summary — nil month — текущий месяц в поясе семьи.
 	Summary(ctx context.Context, month *date.Date) (*dto.ReconciliationStats, error)
+	// EstimatedBalance — ориентировочный остаток на счетах на дату today от последней полной сверки;
+	// ok == false, если активных счетов нет или нет ни одного месяца со всеми заполненными остатками.
+	EstimatedBalance(ctx context.Context, today date.Date) (dto.AccountsBalance, bool, error)
 }
 
 // TransactionService defines business operations for transaction management

@@ -29,6 +29,11 @@
     <string name="home_reconciliation">Сверка · %1$s</string>
     <string name="home_reconciliation_incomplete">Заполните остатки</string>
     <string name="home_reconciliation_no_accounts">Заведите счета, чтобы сверять</string>
+    <string name="home_accounts_balance">На счетах</string>
+    <string name="home_accounts_balance_approx">≈&#160;%1$s</string>
+    <string name="home_accounts_balance_reconciled">По сверке за %1$s</string>
+    <string name="home_accounts_balance_after">После сверки за %1$s</string>
+    <string name="home_accounts_balance_after_delta">После сверки за %1$s · %2$s</string>
     <string name="overview_title">Обзор</string>
     <string name="overview_this_month">Этот месяц</string>
     <string name="overview_prev_month">Прошлый</string>
