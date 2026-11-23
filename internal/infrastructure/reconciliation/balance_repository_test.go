@@ -95,3 +95,32 @@ func TestBalanceRepository_Delete(t *testing.T) {
 	require.ErrorIs(t, repo.Delete(t.Context(), a.ID, "2026-09"), reconciliation.ErrBalanceNotFound)
 	require.NoError(t, accounts.Delete(t.Context(), a.ID))
 }
+
+func TestBalanceRepository_UpToMonth_OrderedDescAndBounded(t *testing.T) {
+	repo, accounts := setupBalances(t)
+	a := testhelpers.CreateTestAccount("Сбер")
+	b := testhelpers.CreateTestAccount("Наличные")
+	require.NoError(t, accounts.Create(t.Context(), a))
+	require.NoError(t, accounts.Create(t.Context(), b))
+
+	for _, bal := range []*reconciliation.Balance{
+		{AccountID: a.ID, Month: "2026-07", BalanceMinor: 100},
+		{AccountID: a.ID, Month: "2026-09", BalanceMinor: 300},
+		{AccountID: b.ID, Month: "2026-09", BalanceMinor: -50},
+		{AccountID: a.ID, Month: "2026-10", BalanceMinor: 400},
+	} {
+		require.NoError(t, repo.Upsert(t.Context(), bal))
+	}
+
+	got, err := repo.UpToMonth(t.Context(), "2026-09")
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	assert.Equal(t, "2026-09", got[0].Month)
+	assert.Equal(t, "2026-09", got[1].Month)
+	assert.Equal(t, "2026-07", got[2].Month)
+	assert.Equal(t, map[string]money.Minor{
+		a.ID.String() + "/2026-07": 100,
+		a.ID.String() + "/2026-09": 300,
+		b.ID.String() + "/2026-09": -50,
+	}, byKey(got))
+}

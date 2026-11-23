@@ -433,4 +433,30 @@ class HomeViewModelTest {
 
         assertEquals(HomeUiState.Failure(UiError.Malformed), settle())
     }
+
+    @Test
+    fun summaryParsesAccountsBalanceAndToleratesItsAbsence() = runTest {
+        val withBalance = STATS_OK.replace(
+            """"transactions_total":42""",
+            """"transactions_total":42,"accounts_balance":{"balance_minor":25000000,""" +
+                """"reconciled_month":"2026-08","reconciled_minor":14231050,"delta_minor":10768950}""",
+        )
+        server.enqueueJson(200, withBalance)
+        server.enqueueJson(200, RECONCILIATION_OK)
+
+        createModel()
+        val state = settle() as HomeUiState.Ready
+        settleCard()
+        val balance = state.summary.accountsBalance!!
+        assertEquals(25000000L, balance.balanceMinor)
+        assertEquals("2026-08", balance.reconciledMonth)
+        assertEquals(14231050L, balance.reconciledMinor)
+        assertEquals(10768950L, balance.deltaMinor)
+
+        // Старый сервер без поля `accounts_balance` тоже разбирается.
+        enqueueSummary()
+        model.refresh()
+        val legacy = settle() as HomeUiState.Ready
+        assertNull(legacy.summary.accountsBalance)
+    }
 }

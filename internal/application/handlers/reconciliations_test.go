@@ -51,6 +51,14 @@ func (m *mockReconciliationService) Summary(ctx context.Context, month *date.Dat
 	return args.Get(0).(*dto.ReconciliationStats), args.Error(1)
 }
 
+func (m *mockReconciliationService) EstimatedBalance(
+	ctx context.Context,
+	today date.Date,
+) (dto.AccountsBalance, bool, error) {
+	args := m.Called(ctx, today)
+	return args.Get(0).(dto.AccountsBalance), args.Bool(1), args.Error(2)
+}
+
 func callBalance(
 	t *testing.T,
 	handler router.Handler,

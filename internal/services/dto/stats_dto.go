@@ -26,6 +26,16 @@ type StatsSummary struct {
 	Budgets           []BudgetProgress    `json:"budgets"`
 	Recent            []RecentTransaction `json:"recent"`
 	TransactionsTotal int                 `json:"transactions_total"`
+	AccountsBalance   *AccountsBalance    `json:"accounts_balance,omitempty"`
+}
+
+// AccountsBalance — ориентировочная сумма на счетах на сегодня: остатки последней полной сверки
+// плюс чистый поток операций после того месяца по сегодня включительно.
+type AccountsBalance struct {
+	BalanceMinor    money.Minor `json:"balance_minor"`
+	ReconciledMonth string      `json:"reconciled_month"`
+	ReconciledMinor money.Minor `json:"reconciled_minor"`
+	DeltaMinor      money.Minor `json:"delta_minor"`
 }
 
 // PeriodTotals — суммы за период [From, To].

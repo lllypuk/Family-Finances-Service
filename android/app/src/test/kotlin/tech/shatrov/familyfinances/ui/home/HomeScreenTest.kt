@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import tech.shatrov.familyfinances.R
 import tech.shatrov.familyfinances.ROBOLECTRIC_SDK
+import tech.shatrov.familyfinances.core.api.AccountsBalance
 import tech.shatrov.familyfinances.core.api.CategoryShare
 import tech.shatrov.familyfinances.core.api.StatsSummary
 import tech.shatrov.familyfinances.statsSummary
@@ -297,5 +298,79 @@ class HomeScreenTest {
         composeRule.onNodeWithText(res.getString(R.string.home_import_delete)).performClick()
         composeRule.onAllNodesWithText(res.getString(R.string.home_import_delete)).onLast().performClick()
         assertEquals(1, deleted)
+    }
+
+    @Test
+    fun accountsBalanceCardShowsApproxSumAndDeltaAfterReconciliation() {
+        val balance = AccountsBalance(
+            balanceMinor = 160_000_00,
+            reconciledMonth = "2026-08",
+            reconciledMinor = 90_000_00,
+            deltaMinor = 70_000_00,
+        )
+        show(ready(statsSummary(to = LocalDate.parse("2026-09-15"), accountsBalance = balance)))
+
+        composeRule.onNodeWithText(res.getString(R.string.home_accounts_balance)).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(res.getString(R.string.home_accounts_balance_approx, formatMoney(160_000_00, "RUB")))
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(
+                res.getString(
+                    R.string.home_accounts_balance_after_delta,
+                    "август",
+                    formatMoney(70_000_00, "RUB", signed = true),
+                ),
+            )
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun accountsBalanceCardHiddenWithoutReconciliation() {
+        show(ready(statsSummary(accountsBalance = null)))
+
+        composeRule.onAllNodesWithText(res.getString(R.string.home_accounts_balance)).assertCountEquals(0)
+    }
+
+    @Test
+    fun accountsBalanceCardShowsExactWhenCurrentMonthReconciled() {
+        val balance = AccountsBalance(
+            balanceMinor = 165_000_00,
+            reconciledMonth = "2026-09",
+            reconciledMinor = 165_000_00,
+            deltaMinor = 0,
+        )
+        show(ready(statsSummary(to = LocalDate.parse("2026-09-30"), accountsBalance = balance)))
+
+        composeRule.onNodeWithText(formatMoney(165_000_00, "RUB")).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(res.getString(R.string.home_accounts_balance_reconciled, "сентябрь"))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun accountsBalanceCardShowsYearForPreviousYearReconciliationAndOmitsZeroDelta() {
+        val balance = AccountsBalance(
+            balanceMinor = 90_000_00,
+            reconciledMonth = "2025-12",
+            reconciledMinor = 90_000_00,
+            deltaMinor = 0,
+        )
+        show(
+            ready(
+                statsSummary(
+                    from = LocalDate.parse("2026-02-01"),
+                    to = LocalDate.parse("2026-02-15"),
+                    accountsBalance = balance,
+                ),
+            ),
+        )
+
+        composeRule
+            .onNodeWithText(res.getString(R.string.home_accounts_balance_approx, formatMoney(90_000_00, "RUB")))
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(res.getString(R.string.home_accounts_balance_after, "декабрь 2025"))
+            .assertIsDisplayed()
     }
 }

@@ -16,6 +16,7 @@ import (
 	"family-budget-service/internal/domain/category"
 	"family-budget-service/internal/domain/date"
 	"family-budget-service/internal/domain/money"
+	"family-budget-service/internal/domain/reconciliation"
 	"family-budget-service/internal/domain/transaction"
 	"family-budget-service/internal/domain/user"
 	"family-budget-service/internal/services/dto"
@@ -52,6 +53,76 @@ func TestStatsAPI_Summary(t *testing.T) {
 	assert.Equal(t, 1, response.Data.Current.TransactionCount)
 	require.Len(t, response.Data.ExpenseCategories, 1)
 	assert.Equal(t, expenseCat.Name, response.Data.ExpenseCategories[0].Name)
+	assert.Nil(t, response.Data.AccountsBalance)
+}
+
+// TestStatsAPI_Summary_AccountsBalance — ориентировочная сумма на счетах считается от последней
+// полной сверки плюс чистый поток операций после того месяца по сегодня.
+func TestStatsAPI_Summary_AccountsBalance(t *testing.T) {
+	testServer := testhelpers.SetupHTTPServer(t)
+	session := testServer.Auth(t)
+	ctx := context.Background()
+
+	loc := testServer.AuthFamily.Location()
+	today := date.Today(loc)
+	thisMonthFirst, _ := today.MonthBounds()
+	prevMonth := thisMonthFirst.AddMonths(-1)
+
+	card := testhelpers.CreateTestAccount("Карта")
+	card.CreatedAt = prevMonth.In(loc)
+	cash := testhelpers.CreateTestAccount("Наличные")
+	cash.CreatedAt = prevMonth.In(loc)
+	require.NoError(t, testServer.Repos.Account.Create(ctx, card))
+	require.NoError(t, testServer.Repos.Account.Create(ctx, cash))
+
+	require.NoError(t, testServer.Repos.Balance.Upsert(ctx, &reconciliation.Balance{
+		AccountID: card.ID, Month: prevMonth.MonthKey(), BalanceMinor: 100_000,
+	}))
+	require.NoError(t, testServer.Repos.Balance.Upsert(ctx, &reconciliation.Balance{
+		AccountID: cash.ID, Month: prevMonth.MonthKey(), BalanceMinor: 25_000,
+	}))
+
+	incomeCat := testhelpers.CreateTestCategory(testServer.AuthFamily.ID, category.TypeIncome)
+	expenseCat := testhelpers.CreateTestCategory(testServer.AuthFamily.ID, category.TypeExpense)
+	require.NoError(t, testServer.Repos.Category.Create(ctx, incomeCat))
+	require.NoError(t, testServer.Repos.Category.Create(ctx, expenseCat))
+
+	income := testhelpers.CreateTestTransaction(
+		testServer.AuthFamily.ID, testServer.AuthUser.ID, incomeCat.ID, transaction.TypeIncome,
+	)
+	income.AmountMinor = 50_000
+	income.Date = today
+	require.NoError(t, testServer.Repos.Transaction.Create(ctx, income))
+
+	expense := testhelpers.CreateTestTransaction(
+		testServer.AuthFamily.ID, testServer.AuthUser.ID, expenseCat.ID, transaction.TypeExpense,
+	)
+	expense.AmountMinor = 15_000
+	expense.Date = today
+	require.NoError(t, testServer.Repos.Transaction.Create(ctx, expense))
+
+	// Операция до конца сверенного месяца не должна повторно влиять на delta_minor.
+	oldExpense := testhelpers.CreateTestTransaction(
+		testServer.AuthFamily.ID, testServer.AuthUser.ID, expenseCat.ID, transaction.TypeExpense,
+	)
+	oldExpense.AmountMinor = 99_000
+	oldExpense.Date = prevMonth
+	require.NoError(t, testServer.Repos.Transaction.Create(ctx, oldExpense))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/stats/summary", nil)
+	session.Apply(req)
+	rec := httptest.NewRecorder()
+	testServer.Server.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	var response handlers.APIResponse[dto.StatsSummary]
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	require.NotNil(t, response.Data.AccountsBalance)
+	assert.Equal(t, prevMonth.MonthKey(), response.Data.AccountsBalance.ReconciledMonth)
+	assert.Equal(t, money.Minor(125_000), response.Data.AccountsBalance.ReconciledMinor)
+	assert.Equal(t, money.Minor(35_000), response.Data.AccountsBalance.DeltaMinor)
+	assert.Equal(t, money.Minor(160_000), response.Data.AccountsBalance.BalanceMinor)
 }
 
 // TestStatsAPI_Summary_InvalidDate — нераспознанная дата отбивается 422, сервис не вызывается.

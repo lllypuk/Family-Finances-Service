@@ -2,6 +2,7 @@ package tech.shatrov.familyfinances
 
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import tech.shatrov.familyfinances.core.api.AccountsBalance
 import tech.shatrov.familyfinances.core.api.BudgetProgress
 import tech.shatrov.familyfinances.core.api.CategoryShare
 import tech.shatrov.familyfinances.core.api.Family
@@ -337,6 +338,7 @@ internal fun statsSummary(
     budgets: List<BudgetProgress> = emptyList(),
     recent: List<RecentTransactionItem> = emptyList(),
     transactionsTotal: Int = 42,
+    accountsBalance: AccountsBalance? = null,
 ): StatsSummary = StatsSummary(
     from = from,
     to = to,
@@ -364,6 +366,7 @@ internal fun statsSummary(
     budgets = budgets,
     recent = recent,
     transactionsTotal = transactionsTotal,
+    accountsBalance = accountsBalance,
 )
 
 internal const val CARD_ACCOUNT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"

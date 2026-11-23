@@ -52,8 +52,10 @@ func NewServices(
 	)
 	budgetService := NewBudgetServiceWithLogger(fullBudgetRepo, transactionRepo, logger)
 
+	reconciliationService := NewReconciliationService(balanceRepo, accountRepo, transactionRepo, familyRepo)
 	statsService := NewStatsService(
-		transactionService, budgetService, categoryService, familyService, transactionRepo, holdingRepo,
+		transactionService, budgetService, categoryService, familyService,
+		transactionRepo, holdingRepo, reconciliationService,
 	)
 
 	return &Services{
@@ -62,7 +64,7 @@ func NewServices(
 		Category:       categoryService,
 		Account:        NewAccountService(accountRepo),
 		Holding:        NewHoldingService(holdingRepo, familyRepo),
-		Reconciliation: NewReconciliationService(balanceRepo, accountRepo, transactionRepo, familyRepo),
+		Reconciliation: reconciliationService,
 		Transaction:    transactionService,
 		Budget:         budgetService,
 		Stats:          statsService,

@@ -2280,6 +2280,36 @@ components:
         transactions_total:
           type: integer
           description: Общее число операций семьи за всё время, а не за период
+        accounts_balance:
+          allOf: [{ $ref: '#/components/schemas/AccountsBalance' }]
+          description: |
+            Ориентировочная сумма на счетах на сегодня (не зависит от `from`/`to`); отсутствует,
+            если нет активных счетов или ни одного месяца со всеми заполненными остатками.
+            В `required` нет, чтобы клиент разбирал ответ более старого сервера.
+    AccountsBalance:
+      type: object
+      required: [balance_minor, reconciled_month, reconciled_minor, delta_minor]
+      description: |
+        Ориентировочная сумма на счетах на сегодня: остатки последней полной сверки плюс чистый
+        поток операций после того месяца по сегодня включительно. Суммы могут быть отрицательными
+        и не ограничены `Money.maximum`.
+      properties:
+        balance_minor:
+          type: integer
+          format: int64
+          description: '`reconciled_minor + delta_minor`'
+        reconciled_month:
+          type: string
+          description: Календарный месяц `YYYY-MM` последней сверки с заполненными остатками
+          examples: ['2026-08']
+        reconciled_minor:
+          type: integer
+          format: int64
+          description: Сумма остатков на конец `reconciled_month`
+        delta_minor:
+          type: integer
+          format: int64
+          description: 'Приход − расход после `reconciled_month` по сегодня; `0`, если сверка за текущий месяц'
     StatsMonthly:
       type: object
       required: [from, to, months]
