@@ -113,6 +113,9 @@ test:
     - make test-coverage
   coverage: '/total:\s+\(statements\)\s+(\d+\.\d+)%/'
 
+# Бинарный режим вместо `./...`: исходный анализ строит SSA-граф по всем пакетам (включая
+# тесты и modernc.org/sqlite) и упирается в OOM (~1.8 ГБ) на раннере `home-server`.
+# Собираем без `-s -w`, чтобы сохранилась таблица символов для точного symbol-анализа.
 vulncheck:
   stage: test
   script:
@@ -122,7 +125,8 @@ vulncheck:
         GOBIN=$CI_TOOLS go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION"
         mv "$CI_TOOLS/govulncheck" "$GV"
       fi
-    - $CI_TOOLS/govulncheck-$GOVULNCHECK_VERSION ./...
+    - CGO_ENABLED=0 go build -o /tmp/ffs-vulncheck ./cmd/server
+    - $CI_TOOLS/govulncheck-$GOVULNCHECK_VERSION -mode=binary /tmp/ffs-vulncheck
 
 build:
   stage: build
