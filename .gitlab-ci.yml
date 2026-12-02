@@ -76,6 +76,11 @@ workflow:
 # читает только #nosec и падает на тех же местах, что линтер сознательно пропускает.
 lint:
   stage: lint
+  # На холодном кеше линтер делит память раннера с соседней сборкой.
+  variables:
+    GOMEMLIMIT: 900MiB
+    GOGC: "50"
+    GOMAXPROCS: "2"
   script:
     - |
       LINT=$CI_TOOLS/golangci-lint-$GOLANGCI_LINT_VERSION
@@ -88,7 +93,7 @@ lint:
     - |
       LINT=$CI_TOOLS/golangci-lint-$GOLANGCI_LINT_VERSION
       "$LINT" fmt --diff
-      "$LINT" run --timeout 5m
+      "$LINT" run --timeout 30m
 
 # Скрипты развёртывания уезжают на сервер целиком и запускаются там bash'ем,
 # поэтому проверяются здесь, а не глазами при ревью.
@@ -291,6 +296,11 @@ android:check:
   extends: .android
   stage: android
   needs: []
+  # Kotlin компилируется в JVM Gradle, чтобы два процесса не конкурировали за память.
+  variables:
+    GRADLE: >-
+      ./gradlew --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8'
   script:
     - make -C android check
   artifacts:
