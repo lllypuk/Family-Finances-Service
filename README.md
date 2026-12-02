@@ -378,17 +378,17 @@ because another certificate means uninstalling the app together with its data. A
 the APK in CI and keeps it as a job artifact for a week; server tags `vX.Y.Z` do not run the Android jobs.
 Bump `appVersionCode`/`appVersionName` in `android/gradle/libs.versions.toml` before tagging. The two release
 independently: a contract change must be additive, or the APK goes out first; a new required response field is the
-reverse — the APK goes out after the server (`app-v0.5.0` after `v0.4.0`). Details: [android/CLAUDE.md](android/CLAUDE.md).
+reverse — the APK goes out after the server (`app-v0.5.0` after `v0.4.0`). Details: [android/README.md](android/README.md).
 
 ## 📚 Documentation
 
-- **[CLAUDE.md](CLAUDE.md)** — development and architecture guidance
+- **[AGENTS.md](AGENTS.md)** — development and architecture guidance
 - **[docs/](docs/README.md)** — product brief, tech stack, testing strategy, audits (`docs/specs/`), plans
   (`docs/plans/`), task workflows (`docs/workflows/`)
 - **[docs/api/openapi.yaml](docs/api/openapi.yaml)** — the API contract; request/response structs live in
   `internal/application/handlers/types.go`, the error envelope in `handlers/errors.go`
 - **[deploy/README.md](deploy/README.md)** — self-hosted deployment guide (see the note above)
-- **[android/CLAUDE.md](android/CLAUDE.md)** — Android client: modules, version rules, code generation
+- **[android/README.md](android/README.md)** — Android client: modules, version rules, code generation
 
 ## License
 

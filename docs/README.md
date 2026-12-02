@@ -51,7 +51,7 @@
 - **Настройки** — профиль, смена пароля, сессии с отзывом, а у админа ещё пользователи, семья и бэкапы;
   вход с главной по иконке профиля
 - **Клиент генерируется** из `api/openapi.yaml` в `android/core/api/generated` и коммитится
-- **Сборка и подпись APK** — `make -C android`, подробности в `android/CLAUDE.md`
+- **Сборка и подпись APK** — `make -C android`, подробности в `android/README.md`
 
 ### ✅ Security
 - **Password hashing** (bcrypt cost 12), единая политика пароля

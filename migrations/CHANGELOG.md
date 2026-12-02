@@ -184,7 +184,7 @@ The following individual migration files were consolidated:
 ### Documentation
 
 - See [README.md](./README.md) for detailed migration guide
-- See [../CLAUDE.md](../CLAUDE.md) for development workflow
+- See [docs/guides/server.md](../AGENTS.md) for development workflow
 - See [../docs/tech_stack.md](../docs/tech_stack.md) for architecture details
 
 ---

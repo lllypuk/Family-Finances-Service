@@ -159,9 +159,9 @@ If $ARGUMENTS provided, focus on that specific area:
     └── feature_xyz.md                 # Feature specifications
 ```
 
-## Integration with CLAUDE.md
+## Integration with AGENTS.md
 
-While CLAUDE.md provides guidance for Claude Code, memory bank stores:
+While AGENTS.md provides project guidance, memory bank stores:
 - **Business context** - Why this project exists
 - **Architectural decisions** - What we chose and why
 - **Project history** - How we got here
@@ -171,6 +171,6 @@ Update both when making major project changes.
 
 ## See Also
 
-- `CLAUDE.md` - Claude Code development guidance
+- `AGENTS.md` - project development guidance
 - `/pre-commit` - Quality checks before committing
 - `.memory_bank/README.md` - Memory bank documentation

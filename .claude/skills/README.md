@@ -160,7 +160,7 @@ Markdown content with instructions for Claude...
 
 4. **Document it**:
     - Add to this README
-    - Update CLAUDE.md if relevant
+    - Update AGENTS.md if relevant
 
 ## Skill Invocation
 
@@ -187,5 +187,5 @@ Control invocation behavior with frontmatter:
 
 - [Claude Code Skills Documentation](https://code.claude.com/docs/en/skills)
 - [Agent Skills Standard](https://agentskills.io)
-- Project CLAUDE.md for development guidelines
+- Project AGENTS.md for development guidelines
 - `.claude/settings.local.json` for permissions

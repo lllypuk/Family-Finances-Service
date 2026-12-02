@@ -225,5 +225,5 @@ SELECT * FROM schema_migrations;
 
 - [golang-migrate documentation](https://github.com/golang-migrate/migrate)
 - [SQLite SQL syntax](https://www.sqlite.org/lang.html)
-- [Project CLAUDE.md](../CLAUDE.md) - Development guide
+- [Project AGENTS.md](../AGENTS.md) - Development guide
 - `make help` - Available Make commands

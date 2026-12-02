@@ -1,6 +1,4 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# Устройство сервера Family Finances Service
 
 ## Commands
 
@@ -426,7 +424,7 @@ operation). The reverse also fails it (`TestOpenAPISpec_DescribesOnlyRegisteredR
 exactly, with no exceptions. See `docs/api/README.md`.
 **Deployment:** k3s stage contracts/runbook in `k8s/README.md` and `k8s/CONTRACT.md`;
 backup tooling/isolated restore in `deploy/backup/README.md`. Legacy compose/install
-remain in `deploy/` — see `deploy/CLAUDE.md` and `deploy/README.md`. One SQLite writer,
+remain in `deploy/` — see `deploy/architecture.md` and `deploy/README.md`. One SQLite writer,
 first apply app0/jobs suspended, existing-family guard before migrations. No setup/
 reset-password during migration; retain original DB/WAL/SHM/backups/config/images.
 Runtime, Secrets/bootstrap, route changes and actual nightly/weekly proofs belong
@@ -436,8 +434,8 @@ When runtime/dev commands disagree between documents, `Makefile` + this file win
 
 ## Android client (`android/`)
 
-The Kotlin/Compose client to `/api/v1` lives in this repository (decision A-13). See `android/CLAUDE.md` and
-`android/core/api/CLAUDE.md`; commands are `make -C android <target>`; CI details are in `android/CLAUDE.md`.
+The Kotlin/Compose client to `/api/v1` lives in this repository (decision A-13). See `android/README.md` and
+`android/core/api/README.md`; commands are `make -C android <target>`; CI details are in `android/README.md`.
 
 ## CI
 
