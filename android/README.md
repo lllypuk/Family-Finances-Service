@@ -1,4 +1,4 @@
-# CLAUDE.md — Android-клиент
+# Android-клиент
 
 Онлайн-клиент к `/api/v1` (`docs/specs/005-api-only-redesign.md`, решение A-13: живёт в этом же
 репозитории). Ни Room, ни очередей, ни синхронизации: нет сети — экран говорит об этом и предлагает
@@ -27,7 +27,7 @@ make -C android api-check  # api-gen + git status по каталогу выво
 
 - `:core:api` — единственный модуль, знающий о сети: сгенерированные модели и Retrofit-интерфейсы
   (`generated/kotlin`), транспорт (`net/`), хранилище токена (`auth/`), `ApiGraph` как их
-  composition root. Подробности — `core/api/CLAUDE.md`.
+  composition root. Подробности — `android/core/api/README.md`.
 - `:app` — Compose-экраны и ViewModel'и (`ui/`), ручная навигация, `AppGraph`, `Session`, тема.
 
 Пакет и namespace — `tech.shatrov.familyfinances`.
